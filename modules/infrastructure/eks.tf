@@ -57,7 +57,25 @@ module "eks" {
   # talk to.
   enable_cluster_creator_admin_permissions = true
 
+
+  access_entries = {
+    build = {
+      principal_arn = aws_iam_role.build.arn
+
+      policy_associations = {
+        deploy = {
+          policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
+          access_scope = {
+            type       = "namespace"
+            namespaces = [var.app_namespace]
+          }
+        }
+      }
+    }
+  }
+
   tags = {
     Terraform = "true"
   }
 }
+

@@ -30,3 +30,30 @@ variable "gitlab_instance_id" {
 variable "jenkins_instance_id" {
   type = string
 }
+
+variable "admin_ip" {
+  type = string
+}
+
+variable "node_asg_names" {
+  type = list(string)
+}
+
+variable "app_subdomain" {
+  type    = string
+  default = "weather"
+}
+
+variable "app_node_port" {
+  type    = number
+  default = 30080
+}
+
+variable "app_health_check_path" {
+  type    = string
+  default = "/"
+}
+
+variable "node_asg_name" {
+  type = string
+}

@@ -14,10 +14,6 @@ output "infra_alb_sg_id" {
   value = aws_security_group.infra_alb.id
 }
 
-output "app_alb_sg_id" {
-  value = aws_security_group.app_alb.id
-}
-
 output "gitlab_instance_id" {
   value = aws_instance.gitlab.id
 }
@@ -50,4 +46,12 @@ output "node_asg_names" {
 
 output "ecr_repository_url" {
   value = aws_ecr_repository.app.repository_url
+}
+
+output "node_asg_name" {
+  value = module.eks.eks_managed_node_groups_autoscaling_group_names[0]
+}
+output "build_role_arn" {
+  description = "Annotate the agent ServiceAccount with this"
+  value       = aws_iam_role.build.arn
 }

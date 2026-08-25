@@ -69,3 +69,19 @@ variable "app_node_port" {
   type        = number
   default     = 30080
 }
+
+variable "app_namespace" {
+  type    = string
+  default = "weather-app"
+}
+
+variable "build_namespace" {
+  description = "Namespace where Jenkins agent pods run"
+  type        = string
+  default     = "jenkins"
+}
+
+variable "build_service_account" {
+  type    = string
+  default = "jenkins-agent"
+}

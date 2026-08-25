@@ -21,20 +21,20 @@ resource "aws_security_group" "infra_alb" {
 # to reach the redirect before it can follow it.
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   security_group_id = aws_security_group.infra_alb.id
-  cidr_ipv4         = "${var.admin_ip}/32"
+  cidr_ipv4         = "0.0.0.0/0"
   from_port         = 80
   to_port           = 80
   ip_protocol       = "tcp"
-  description       = "HTTP from admin IP (redirects to 443)"
+  description       = "Public HTTP (redirects to 443)"
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
   security_group_id = aws_security_group.infra_alb.id
-  cidr_ipv4         = "${var.admin_ip}/32"
+  cidr_ipv4         = "0.0.0.0/0"
   from_port         = 443
   to_port           = 443
   ip_protocol       = "tcp"
-  description       = "HTTPS from admin IP"
+  description       = "Public HTTPS; admin hosts gated by listener source_ip"
 }
 
 resource "aws_vpc_security_group_egress_rule" "alb_all" {
@@ -153,45 +153,6 @@ resource "aws_vpc_security_group_egress_rule" "jenkins_all" {
 }
 
 # ---------------------------------------------------------------------------
-# Application ALB (NodePort targets)
-# ---------------------------------------------------------------------------
-
-resource "aws_security_group" "app_alb" {
-  name        = "${var.project_name}-app-alb-sg"
-  description = "Public ALB for the weather app"
-  vpc_id      = aws_vpc.main.id
-
-  tags = {
-    Name = "${var.project_name}-app-alb-sg"
-  }
-}
-
-resource "aws_vpc_security_group_ingress_rule" "app_alb_https" {
-  security_group_id = aws_security_group.app_alb.id
-  cidr_ipv4         = "0.0.0.0/0"
-  from_port         = 443
-  to_port           = 443
-  ip_protocol       = "tcp"
-  description       = "Public HTTPS"
-}
-
-resource "aws_vpc_security_group_ingress_rule" "app_alb_http" {
-  security_group_id = aws_security_group.app_alb.id
-  cidr_ipv4         = "0.0.0.0/0"
-  from_port         = 80
-  to_port           = 80
-  ip_protocol       = "tcp"
-  description       = "Public HTTP (redirects to 443)"
-}
-
-resource "aws_vpc_security_group_egress_rule" "app_alb_all" {
-  security_group_id = aws_security_group.app_alb.id
-  cidr_ipv4         = var.vpc_cidr
-  ip_protocol       = "-1"
-  description       = "To node group NodePort"
-}
-
-# ---------------------------------------------------------------------------
 # Rules against EKS-managed security groups
 # ---------------------------------------------------------------------------
 
@@ -204,11 +165,4 @@ resource "aws_vpc_security_group_ingress_rule" "cluster_from_jenkins" {
   description                  = "Jenkins controller to EKS API server"
 }
 
-resource "aws_vpc_security_group_ingress_rule" "nodes_from_app_alb" {
-  security_group_id            = module.eks.node_security_group_id
-  referenced_security_group_id = aws_security_group.app_alb.id
-  from_port                    = var.app_node_port
-  to_port                      = var.app_node_port
-  ip_protocol                  = "tcp"
-  description                  = "App ALB to NodePort"
-}
+
