@@ -1,0 +1,71 @@
+variable "region" {
+  type = string
+}
+
+variable "project_name" {
+  type = string
+}
+
+variable "vpc_name" {
+  type = string
+}
+
+variable "vpc_cidr" {
+  type = string
+}
+
+variable "azs" {
+  type = list(string)
+}
+
+variable "public_subnets" {
+  type = list(string)
+}
+
+variable "private_subnets" {
+  type = list(string)
+}
+
+variable "eks_cluster_name" {
+  type = string
+}
+
+variable "kubernetes_version" {
+  type = string
+}
+
+variable "node_instance_types" {
+  type = list(string)
+}
+
+variable "gitlab_ami" {
+  type = string
+}
+
+variable "jenkins_ami" {
+  type = string
+}
+
+variable "instance_profile_name" {
+  type = string
+}
+
+variable "ecr_repository_name" {
+  type = string
+}
+
+variable "admin_ip" {
+  description = "Bare IPv4 address, no CIDR suffix"
+  type        = string
+
+  validation {
+    condition     = can(regex("^\\d+\\.\\d+\\.\\d+\\.\\d+$", var.admin_ip))
+    error_message = "admin_ip must be a bare IPv4 address with no /32 suffix."
+  }
+}
+
+variable "app_node_port" {
+  description = "NodePort the weather app Service listens on. Must match the Service manifest."
+  type        = number
+  default     = 30080
+}

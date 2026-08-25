@@ -1,0 +1,37 @@
+module "infrastructure" {
+  source = "./modules/infrastructure"
+
+  region                = var.region
+  project_name          = var.project_name
+  vpc_name              = var.vpc_name
+  vpc_cidr              = var.vpc_cidr
+  azs                   = var.azs
+  public_subnets        = var.public_subnets
+  private_subnets       = var.private_subnets
+  eks_cluster_name      = var.eks_cluster_name
+  kubernetes_version    = var.kubernetes_version
+  node_instance_types   = var.node_instance_types
+  gitlab_ami            = var.gitlab_ami
+  jenkins_ami           = var.jenkins_ami
+  instance_profile_name = var.instance_profile_name
+  ecr_repository_name   = var.ecr_repository_name
+  admin_ip              = local.my_ip
+}
+
+module "aws_alb" {
+  source = "./modules/AWS_ALB"
+
+  # Blunt but correct: forces the entire ALB module to be destroyed before
+  # anything in infrastructure. Without this the internet gateway delete races
+  # the ALB delete and hangs on leftover ENIs.
+  depends_on = [module.infrastructure]
+
+  project_name        = var.project_name
+  vpc_id              = module.infrastructure.vpc_id
+  public_subnet_ids   = module.infrastructure.public_subnet_ids
+  security_group_id   = module.infrastructure.infra_alb_sg_id
+  acm_certificate_arn = var.acm_certificate_arn
+  domain_name         = var.domain_name
+  gitlab_instance_id  = module.infrastructure.gitlab_instance_id
+  jenkins_instance_id = module.infrastructure.jenkins_instance_id
+}

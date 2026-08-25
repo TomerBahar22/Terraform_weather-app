@@ -1,0 +1,91 @@
+variable "region" {
+  description = "AWS region"
+  type        = string
+  default     = "eu-north-1"
+}
+
+variable "project_name" {
+  description = "Prefix used for resource names"
+  type        = string
+  default     = "weather-app"
+}
+
+variable "vpc_name" {
+  description = "Name of the VPC"
+  type        = string
+  default     = "eks-vpc"
+}
+
+variable "vpc_cidr" {
+  description = "CIDR block for the VPC"
+  type        = string
+  default     = "10.0.0.0/16"
+}
+
+variable "azs" {
+  description = "Availability zones, one per subnet pair"
+  type        = list(string)
+  default     = ["eu-north-1a", "eu-north-1b"]
+}
+
+variable "public_subnets" {
+  description = "Public subnet CIDRs. Small: only NAT and ALB ENIs live here."
+  type        = list(string)
+  default     = ["10.0.0.0/24", "10.0.1.0/24"]
+}
+
+variable "private_subnets" {
+  description = "Private subnet CIDRs. Large: the VPC CNI gives every pod a real VPC IP."
+  type        = list(string)
+  default     = ["10.0.16.0/20", "10.0.32.0/20"]
+}
+
+variable "eks_cluster_name" {
+  description = "Name of the EKS cluster"
+  type        = string
+  default     = "project-eks-cluster"
+}
+
+variable "kubernetes_version" {
+  description = "EKS control plane version"
+  type        = string
+  default     = "1.35"
+}
+
+variable "node_instance_types" {
+  description = "Instance types for the node group. Multiple types means multiple spot capacity pools."
+  type        = list(string)
+  default     = ["t3.large", "m5.large", "m6i.large", "c5.large"]
+}
+
+variable "gitlab_ami" {
+  description = "AMI for the GitLab instance"
+  type        = string
+}
+
+variable "jenkins_ami" {
+  description = "AMI for the Jenkins controller instance"
+  type        = string
+}
+
+variable "instance_profile_name" {
+  description = "IAM instance profile granting SSM Session Manager access"
+  type        = string
+  default     = "SSMInstanceRole"
+}
+
+variable "domain_name" {
+  description = "Route 53 hosted zone name"
+  type        = string
+}
+
+variable "acm_certificate_arn" {
+  description = "ACM certificate ARN covering *.<domain_name>"
+  type        = string
+}
+
+variable "ecr_repository_name" {
+  description = "ECR repository for application images"
+  type        = string
+  default     = "weather-app"
+}
