@@ -1,22 +1,24 @@
 module "infrastructure" {
   source = "./modules/infrastructure"
 
-  region                = var.region
-  project_name          = var.project_name
-  vpc_name              = var.vpc_name
-  vpc_cidr              = var.vpc_cidr
-  azs                   = var.azs
-  public_subnets        = var.public_subnets
-  private_subnets       = var.private_subnets
-  eks_cluster_name      = var.eks_cluster_name
-  kubernetes_version    = var.kubernetes_version
-  node_instance_types   = var.node_instance_types
-  gitlab_ami            = var.gitlab_ami
-  jenkins_ami           = var.jenkins_ami
-  instance_profile_name = var.instance_profile_name
-  ecr_repository_name   = var.ecr_repository_name
-  admin_ip              = local.my_ip
-  app_node_port         = var.app_node_port
+  region                        = var.region
+  project_name                  = var.project_name
+  vpc_name                      = var.vpc_name
+  vpc_cidr                      = var.vpc_cidr
+  azs                           = var.azs
+  public_subnets                = var.public_subnets
+  private_subnets               = var.private_subnets
+  eks_cluster_name              = var.eks_cluster_name
+  kubernetes_version            = var.kubernetes_version
+  node_instance_types           = var.node_instance_types
+  gitlab_ami                    = var.gitlab_ami
+  jenkins_ami                   = var.jenkins_ami
+  jenkins_instance_profile_name = var.jenkins_instance_profile_name
+  gitlab_instance_profile_name  = var.gitlab_instance_profile_name
+  ecr_repository_name           = var.ecr_repository_name
+  admin_ip                      = local.my_ip
+  product_node_port             = var.product_node_port
+  stage_node_port               = var.stage_node_port
 }
 
 module "aws_alb" {
@@ -34,8 +36,10 @@ module "aws_alb" {
 
   admin_ip              = local.my_ip
   node_asg_names        = module.infrastructure.node_asg_names
-  app_subdomain         = var.app_subdomain
-  app_node_port         = var.app_node_port
+  product_node_port     = var.product_node_port
+  stage_node_port       = var.stage_node_port
+  product_subdomain     = var.product_subdomain
+  stage_subdomain       = var.stage_subdomain
   app_health_check_path = var.app_health_check_path
   node_asg_name         = module.infrastructure.node_asg_name
 }

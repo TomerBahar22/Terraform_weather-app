@@ -58,7 +58,7 @@ module "eks" {
   enable_cluster_creator_admin_permissions = true
 
 
-  access_entries = {
+    access_entries = {
     build = {
       principal_arn = aws_iam_role.build.arn
 
@@ -67,7 +67,21 @@ module "eks" {
           policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
           access_scope = {
             type       = "namespace"
-            namespaces = [var.app_namespace]
+            namespaces = [var.product_app_namespace , var.stage_app_namespace]
+          }
+        }
+      }
+    }
+
+    jenkins_controller = {
+      principal_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.jenkins_instance_profile_name}"
+
+      policy_associations = {
+        agents = {
+          policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
+          access_scope = {
+            type       = "namespace"
+            namespaces = ["jenkins"]
           }
         }
       }

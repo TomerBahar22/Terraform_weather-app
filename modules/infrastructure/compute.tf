@@ -7,7 +7,7 @@ resource "aws_instance" "gitlab" {
   instance_type          = "t3.large"
   subnet_id              = aws_subnet.private[0].id
   vpc_security_group_ids = [aws_security_group.gitlab.id]
-  iam_instance_profile   = var.instance_profile_name
+  iam_instance_profile   = var.gitlab_instance_profile_name
   monitoring             = true
 
   root_block_device {
@@ -35,7 +35,7 @@ resource "aws_instance" "jenkins" {
   instance_type          = "t3.medium"
   subnet_id              = aws_subnet.private[0].id
   vpc_security_group_ids = [aws_security_group.jenkins.id]
-  iam_instance_profile   = var.instance_profile_name
+  iam_instance_profile   = var.jenkins_instance_profile_name
   monitoring             = true
 
   root_block_device {

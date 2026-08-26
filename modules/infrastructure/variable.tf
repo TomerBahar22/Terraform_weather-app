@@ -46,10 +46,13 @@ variable "jenkins_ami" {
   type = string
 }
 
-variable "instance_profile_name" {
+variable "jenkins_instance_profile_name" {
   type = string
 }
-
+variable "gitlab_instance_profile_name" {
+  description = "IAM instance profile granting SSM Session Manager access"
+  type        = string
+}
 variable "ecr_repository_name" {
   type = string
 }
@@ -64,15 +67,24 @@ variable "admin_ip" {
   }
 }
 
-variable "app_node_port" {
+variable "product_node_port" {
   description = "NodePort the weather app Service listens on. Must match the Service manifest."
   type        = number
   default     = 30080
 }
+variable "stage_node_port" {
+  description = "NodePort the weather app Service listens on. Must match the Service manifest."
+  type        = number
+  default     = 30081
+}
 
-variable "app_namespace" {
+variable "product_app_namespace" {
   type    = string
-  default = "weather-app"
+  default = "product"
+}
+variable "stage_app_namespace" {
+  type    = string
+  default = "stage"
 }
 
 variable "build_namespace" {
@@ -84,4 +96,15 @@ variable "build_namespace" {
 variable "build_service_account" {
   type    = string
   default = "jenkins-agent"
+}
+variable "app_namespaces" {
+  description = "Namespaces the Jenkins agent deploys into"
+  type        = list(string)
+  default     = ["product", "stage"]
+}
+
+variable "jenkins_ec2_role_name" {
+  description = "Name of the pre-existing Jenkins EC2 instance role"
+  type        = string
+  default     = "SSM_EKSInstanceRole"
 }

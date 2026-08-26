@@ -30,6 +30,10 @@ output "cluster_endpoint" {
   value = module.eks.cluster_endpoint
 }
 
+output "cluster_certificate_authority_data" {
+  value = module.eks.cluster_certificate_authority_data
+}
+
 output "oidc_provider_arn" {
   description = "Needed when adding IRSA roles"
   value       = module.eks.oidc_provider_arn

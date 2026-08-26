@@ -5,8 +5,6 @@ resource "aws_lb" "infra" {
   security_groups    = [var.security_group_id]
   subnets            = var.public_subnet_ids
 
-  # Defaults to true in most modules, which turns terraform destroy into a
-  # manual console visit. This stack is torn down routinely.
   enable_deletion_protection = false
 
   tags = {
@@ -14,7 +12,11 @@ resource "aws_lb" "infra" {
   }
 }
 
-# Target group gitlab
+# ---------------------------------------------------------------------------
+# Target groups
+# ---------------------------------------------------------------------------
+# port is the port ON THE INSTANCE, not the listener port.
+
 resource "aws_lb_target_group" "gitlab" {
   name        = "${var.project_name}-gitlab-tg"
   port        = 80
@@ -31,12 +33,9 @@ resource "aws_lb_target_group" "gitlab" {
     unhealthy_threshold = 5
   }
 
-  tags = {
-    Name = "${var.project_name}-gitlab-tg"
-  }
+  tags = { Name = "${var.project_name}-gitlab-tg" }
 }
 
-# Target group jenkins
 resource "aws_lb_target_group" "jenkins" {
   name        = "${var.project_name}-jenkins-tg"
   port        = 8080
@@ -53,17 +52,14 @@ resource "aws_lb_target_group" "jenkins" {
     unhealthy_threshold = 5
   }
 
-  tags = {
-    Name = "${var.project_name}-jenkins-tg"
-  }
+  tags = { Name = "${var.project_name}-jenkins-tg" }
 }
 
-# Target group for the weather app.
-# port here is the NodePort on the EKS nodes, not the listener port. It must
-# match nodePort in the Service manifest or every request returns 504.
-resource "aws_lb_target_group" "app" {
-  name                 = "${var.project_name}-app-tg"
-  port                 = var.app_node_port
+# NodePorts are cluster-wide unique, so each environment needs its own port
+# and therefore its own target group.
+resource "aws_lb_target_group" "product" {
+  name                 = "${var.project_name}-product-tg"
+  port                 = var.product_node_port
   protocol             = "HTTP"
   vpc_id               = var.vpc_id
   target_type          = "instance"
@@ -78,10 +74,32 @@ resource "aws_lb_target_group" "app" {
     unhealthy_threshold = 3
   }
 
-  tags = {
-    Name = "${var.project_name}-app-tg"
-  }
+  tags = { Name = "${var.project_name}-product-tg" }
 }
+
+resource "aws_lb_target_group" "stage" {
+  name                 = "${var.project_name}-stage-tg"
+  port                 = var.stage_node_port
+  protocol             = "HTTP"
+  vpc_id               = var.vpc_id
+  target_type          = "instance"
+  deregistration_delay = 30
+
+  health_check {
+    path                = var.app_health_check_path
+    matcher             = "200"
+    interval            = 15
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+
+  tags = { Name = "${var.project_name}-stage-tg" }
+}
+
+# ---------------------------------------------------------------------------
+# Target registration
+# ---------------------------------------------------------------------------
 
 resource "aws_lb_target_group_attachment" "gitlab" {
   target_group_arn = aws_lb_target_group.gitlab.arn
@@ -95,17 +113,22 @@ resource "aws_lb_target_group_attachment" "jenkins" {
   port             = 8080
 }
 
-# The app targets the node group's autoscaling group, not fixed instances.
-# On spot, a reclaimed node's replacement then registers itself -- attaching
-# individual instances would silently stop traffic the first time a node cycles.
-resource "aws_autoscaling_attachment" "app" {
+# Attach the ASG, not instances: a reclaimed spot node's replacement then
+# registers itself. Otherwise traffic stops the first time a node cycles.
+resource "aws_autoscaling_attachment" "product" {
   autoscaling_group_name = var.node_asg_name
-  lb_target_group_arn    = aws_lb_target_group.app.arn
+  lb_target_group_arn    = aws_lb_target_group.product.arn
 }
 
-# Listeners
+resource "aws_autoscaling_attachment" "stage" {
+  autoscaling_group_name = var.node_asg_name
+  lb_target_group_arn    = aws_lb_target_group.stage.arn
+}
 
-# http listener redirects to https. The redirect is handled by the ALB.
+# ---------------------------------------------------------------------------
+# Listeners
+# ---------------------------------------------------------------------------
+
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.infra.arn
   port              = 80
@@ -122,8 +145,7 @@ resource "aws_lb_listener" "http" {
   }
 }
 
-# https listener gives the actual traffic to the target groups.
-# The default 404 is what protects the admin hosts: a request that matches no
+# The default 404 is what protects the restricted hosts: a request matching no
 # rule never reaches a backend.
 resource "aws_lb_listener" "https" {
   load_balancer_arn = aws_lb.infra.arn
@@ -143,31 +165,56 @@ resource "aws_lb_listener" "https" {
   }
 }
 
+# ---------------------------------------------------------------------------
+# Routing
+# ---------------------------------------------------------------------------
 
-# The weather app is public: host header only, no source restriction.
-resource "aws_lb_listener_rule" "app" {
+# Production is the only genuinely public host.
+resource "aws_lb_listener_rule" "product" {
   listener_arn = aws_lb_listener.https.arn
   priority     = 100
 
   action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.app.arn
+    target_group_arn = aws_lb_target_group.product.arn
   }
 
   condition {
     host_header {
-      values = ["${var.app_subdomain}.${var.domain_name}"]
+      values = ["${var.product_subdomain}.${var.domain_name}"]
     }
   }
 }
 
-# Admin hosts are gated at layer 7 rather than by the security group, because
-# one ALB has one security group and the app above needs it open to the world.
-# Two condition blocks are ANDed: the request must match the hostname AND come
-# from the admin address. Anything else falls through to the 404 default.
+# Everything below is gated at layer 7 rather than by the security group,
+# because one ALB has one security group and production needs it open.
+# Two condition blocks are ANDed: hostname AND source address must both match.
+# Anything else falls through to the 404 default.
 #
-# source_ip reads the connection's actual source address, not X-Forwarded-For,
+# source_ip reads the connection's real source address, not X-Forwarded-For,
 # so it cannot be spoofed with a header.
+resource "aws_lb_listener_rule" "stage" {
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 110
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.stage.arn
+  }
+
+  condition {
+    host_header {
+      values = ["${var.stage_subdomain}.${var.domain_name}"]
+    }
+  }
+
+  condition {
+    source_ip {
+      values = ["${var.admin_ip}/32"]
+    }
+  }
+}
+
 resource "aws_lb_listener_rule" "gitlab" {
   listener_arn = aws_lb_listener.https.arn
   priority     = 200
@@ -212,14 +259,43 @@ resource "aws_lb_listener_rule" "jenkins" {
   }
 }
 
-
+# ---------------------------------------------------------------------------
 # DNS
+# ---------------------------------------------------------------------------
+# The zone is read, not managed -- destroy must never touch the domain itself.
+
 data "aws_route53_zone" "main" {
   name = var.domain_name
 }
 
 # Alias records, not CNAMEs: they resolve to the ALB's current addresses
-# gitlab alias record
+# automatically and cost nothing to query. All four point at the same ALB;
+# the host header decides the backend.
+
+resource "aws_route53_record" "product" {
+  zone_id = data.aws_route53_zone.main.zone_id
+  name    = var.product_subdomain
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.infra.dns_name
+    zone_id                = aws_lb.infra.zone_id
+    evaluate_target_health = true
+  }
+}
+
+resource "aws_route53_record" "stage" {
+  zone_id = data.aws_route53_zone.main.zone_id
+  name    = var.stage_subdomain
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.infra.dns_name
+    zone_id                = aws_lb.infra.zone_id
+    evaluate_target_health = true
+  }
+}
+
 resource "aws_route53_record" "gitlab" {
   zone_id = data.aws_route53_zone.main.zone_id
   name    = "gitlab"
@@ -232,7 +308,6 @@ resource "aws_route53_record" "gitlab" {
   }
 }
 
-# jenkins alias record
 resource "aws_route53_record" "jenkins" {
   zone_id = data.aws_route53_zone.main.zone_id
   name    = "jenkins"
@@ -242,18 +317,5 @@ resource "aws_route53_record" "jenkins" {
     name                   = aws_lb.infra.dns_name
     zone_id                = aws_lb.infra.zone_id
     evaluate_target_health = false
-  }
-}
-
-# weather app alias record
-resource "aws_route53_record" "app" {
-  zone_id = data.aws_route53_zone.main.zone_id
-  name    = var.app_subdomain
-  type    = "A"
-
-  alias {
-    name                   = aws_lb.infra.dns_name
-    zone_id                = aws_lb.infra.zone_id
-    evaluate_target_health = true
   }
 }

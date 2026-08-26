@@ -39,14 +39,20 @@ variable "node_asg_names" {
   type = list(string)
 }
 
-variable "app_subdomain" {
-  type    = string
-  default = "weather"
+variable "product_node_port" {
+  type = number
 }
 
-variable "app_node_port" {
-  type    = number
-  default = 30080
+variable "stage_node_port" {
+  type = number
+}
+
+variable "product_subdomain" {
+  type    = string
+}
+
+variable "stage_subdomain" {
+  type    = string
 }
 
 variable "app_health_check_path" {

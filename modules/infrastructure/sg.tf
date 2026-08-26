@@ -165,4 +165,23 @@ resource "aws_vpc_security_group_ingress_rule" "cluster_from_jenkins" {
   description                  = "Jenkins controller to EKS API server"
 }
 
+# One rule per environment. NodePorts are cluster-wide unique, so production
+# and staging cannot share a port -- and the ALB needs to reach each one.
+# Without these the target groups stay unhealthy with Target.Timeout.
+resource "aws_vpc_security_group_ingress_rule" "nodes_from_alb_product" {
+  security_group_id            = module.eks.node_security_group_id
+  referenced_security_group_id = aws_security_group.infra_alb.id
+  from_port                    = var.product_node_port
+  to_port                      = var.product_node_port
+  ip_protocol                  = "tcp"
+  description                  = "ALB to production NodePort"
+}
 
+resource "aws_vpc_security_group_ingress_rule" "nodes_from_alb_stage" {
+  security_group_id            = module.eks.node_security_group_id
+  referenced_security_group_id = aws_security_group.infra_alb.id
+  from_port                    = var.stage_node_port
+  to_port                      = var.stage_node_port
+  ip_protocol                  = "tcp"
+  description                  = "ALB to staging NodePort"
+}

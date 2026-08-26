@@ -99,3 +99,57 @@ Around 10–15 minutes. Currently safe as a bare command — see *Known constrai
 ## AWS ALB
 1. **alb**: nfra ALB, target groups, Route 53
 2. **variables**
+
+
+```bash
+aws eks update-kubeconfig --name project-eks-cluster --region eu-north-1
+```
+```bash
+kubectl -n jenkins create serviceaccount jenkins-controller
+
+kubectl apply -f - <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: jenkins-controller-token
+  namespace: jenkins
+  annotations:
+    kubernetes.io/service-account.name: jenkins-controller
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: jenkins-controller
+  namespace: jenkins
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/exec", "pods/log"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/portforward"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: jenkins-controller
+  namespace: jenkins
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: jenkins-controller
+subjects:
+  - kind: ServiceAccount
+    name: jenkins-controller
+    namespace: jenkins
+EOF
+```
+```bash
+kubectl -n jenkins get secret jenkins-controller-token \
+  -o jsonpath='{.data.token}' | base64 -d; echo
+```
+```bash
+kubectl -n jenkins get secret jenkins-controller-token \
+  -o jsonpath='{.data.ca\.crt}' | base64 -d
+  ```
