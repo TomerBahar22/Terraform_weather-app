@@ -1,12 +1,5 @@
-# Every rule is a separate resource rather than an inline block. This is
-# deliberate: inline ingress/egress blocks inside aws_security_group create
-# dependency cycles the moment two groups reference each other, and they also
-# fight with any rule added outside Terraform.
 
-# ---------------------------------------------------------------------------
 # Infra ALB
-# ---------------------------------------------------------------------------
-
 resource "aws_security_group" "infra_alb" {
   name        = "${var.project_name}-infra-alb-sg"
   description = "Infra ALB: admin access to GitLab and Jenkins"
@@ -44,10 +37,8 @@ resource "aws_vpc_security_group_egress_rule" "alb_all" {
   description       = "To targets inside the VPC"
 }
 
-# ---------------------------------------------------------------------------
-# GitLab
-# ---------------------------------------------------------------------------
 
+# GitLab
 resource "aws_security_group" "gitlab" {
   name        = "${var.project_name}-gitlab-sg"
   description = "Self-hosted GitLab"
@@ -92,10 +83,8 @@ resource "aws_vpc_security_group_egress_rule" "gitlab_all" {
   description       = "Package downloads via NAT"
 }
 
-# ---------------------------------------------------------------------------
-# Jenkins controller
-# ---------------------------------------------------------------------------
 
+# Jenkins controller
 resource "aws_security_group" "jenkins" {
   name        = "${var.project_name}-jenkins-sg"
   description = "Jenkins controller"
@@ -152,10 +141,11 @@ resource "aws_vpc_security_group_egress_rule" "jenkins_all" {
   description       = "Plugin downloads and AWS API via NAT"
 }
 
-# ---------------------------------------------------------------------------
-# Rules against EKS-managed security groups
-# ---------------------------------------------------------------------------
 
+# jenkins controller needs to talk to the EKS API server over HTTPS, so we
+# create a rule in the EKS-managed cluster security group that allows traffic 
+# from the Jenkins security group. This is done in the EKS module because the cluster security group is created there,
+# and we don't want to create a dependency cycle by having the EKS module depend on the Jenkins module.
 resource "aws_vpc_security_group_ingress_rule" "cluster_from_jenkins" {
   security_group_id            = module.eks.cluster_security_group_id
   referenced_security_group_id = aws_security_group.jenkins.id
@@ -165,9 +155,7 @@ resource "aws_vpc_security_group_ingress_rule" "cluster_from_jenkins" {
   description                  = "Jenkins controller to EKS API server"
 }
 
-# One rule per environment. NodePorts are cluster-wide unique, so production
-# and staging cannot share a port -- and the ALB needs to reach each one.
-# Without these the target groups stay unhealthy with Target.Timeout.
+#product security group rules
 resource "aws_vpc_security_group_ingress_rule" "nodes_from_alb_product" {
   security_group_id            = module.eks.node_security_group_id
   referenced_security_group_id = aws_security_group.infra_alb.id
@@ -177,6 +165,7 @@ resource "aws_vpc_security_group_ingress_rule" "nodes_from_alb_product" {
   description                  = "ALB to production NodePort"
 }
 
+#stage security group rules
 resource "aws_vpc_security_group_ingress_rule" "nodes_from_alb_stage" {
   security_group_id            = module.eks.node_security_group_id
   referenced_security_group_id = aws_security_group.infra_alb.id

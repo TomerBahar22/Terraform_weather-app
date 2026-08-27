@@ -12,11 +12,11 @@ resource "aws_lb" "infra" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Target groups
-# ---------------------------------------------------------------------------
-# port is the port ON THE INSTANCE, not the listener port.
 
+# Target groups
+
+# GitLab and Jenkins run outside the cluster, so they are registered by instance ID rather than by pod IP.
+# The ASG registers the NodePort target groups automatically.
 resource "aws_lb_target_group" "gitlab" {
   name        = "${var.project_name}-gitlab-tg"
   port        = 80
@@ -97,10 +97,8 @@ resource "aws_lb_target_group" "stage" {
   tags = { Name = "${var.project_name}-stage-tg" }
 }
 
-# ---------------------------------------------------------------------------
-# Target registration
-# ---------------------------------------------------------------------------
 
+# ASG Target registration
 resource "aws_lb_target_group_attachment" "gitlab" {
   target_group_arn = aws_lb_target_group.gitlab.arn
   target_id        = var.gitlab_instance_id
@@ -113,8 +111,7 @@ resource "aws_lb_target_group_attachment" "jenkins" {
   port             = 8080
 }
 
-# Attach the ASG, not instances: a reclaimed spot node's replacement then
-# registers itself. Otherwise traffic stops the first time a node cycles.
+
 resource "aws_autoscaling_attachment" "product" {
   autoscaling_group_name = var.node_asg_name
   lb_target_group_arn    = aws_lb_target_group.product.arn
@@ -125,10 +122,8 @@ resource "aws_autoscaling_attachment" "stage" {
   lb_target_group_arn    = aws_lb_target_group.stage.arn
 }
 
-# ---------------------------------------------------------------------------
-# Listeners
-# ---------------------------------------------------------------------------
 
+# Listeners
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.infra.arn
   port              = 80
@@ -165,11 +160,11 @@ resource "aws_lb_listener" "https" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Routing
-# ---------------------------------------------------------------------------
 
-# Production is the only genuinely public host.
+# Routing
+
+# Production is the only genuinely public host. by setting the source_ip condition to weather.tomerbahar.click,
+# the ALB will reject requests from any other source.
 resource "aws_lb_listener_rule" "product" {
   listener_arn = aws_lb_listener.https.arn
   priority     = 100
@@ -186,13 +181,7 @@ resource "aws_lb_listener_rule" "product" {
   }
 }
 
-# Everything below is gated at layer 7 rather than by the security group,
-# because one ALB has one security group and production needs it open.
-# Two condition blocks are ANDed: hostname AND source address must both match.
-# Anything else falls through to the 404 default.
-#
-# source_ip reads the connection's real source address, not X-Forwarded-For,
-# so it cannot be spoofed with a header.
+# Stage and the admin hosts are gated by source_ip. The ALB will reject requests from any other source. 
 resource "aws_lb_listener_rule" "stage" {
   listener_arn = aws_lb_listener.https.arn
   priority     = 110

@@ -1,7 +1,4 @@
-# ==============================================================================
 # 1. JENKINS AGENT: IAM + IRSA + ROLE BINDING (For Pod Builds & ECR Pushes)
-# ==============================================================================
-
 data "aws_iam_policy_document" "build_assume" {
   statement {
     effect  = "Allow"

@@ -61,7 +61,6 @@ resource "aws_instance" "jenkins" {
 resource "aws_ecr_repository" "app" {
   name = var.ecr_repository_name
 
-  # A commit SHA should mean exactly one image, forever.
   image_tag_mutability = "IMMUTABLE"
 
   image_scanning_configuration {
