@@ -23,6 +23,10 @@ module "eks" {
     coredns = {
       most_recent = true
     }
+    eks-pod-identity-agent = {
+      most_recent    = true
+      before_compute = true
+    }
   }
 
   vpc_id                   = aws_vpc.main.id

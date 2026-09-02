@@ -17,8 +17,6 @@ module "infrastructure" {
   gitlab_instance_profile_name  = var.gitlab_instance_profile_name
   ecr_repository_name           = var.ecr_repository_name
   admin_ip                      = local.my_ip
-  product_node_port             = var.product_node_port
-  stage_node_port               = var.stage_node_port
 }
 
 module "aws_alb" {
@@ -36,10 +34,5 @@ module "aws_alb" {
 
   admin_ip              = local.my_ip
   node_asg_names        = module.infrastructure.node_asg_names
-  product_node_port     = var.product_node_port
-  stage_node_port       = var.stage_node_port
-  product_subdomain     = var.product_subdomain
-  stage_subdomain       = var.stage_subdomain
-  app_health_check_path = var.app_health_check_path
   node_asg_name         = module.infrastructure.node_asg_name
 }

@@ -107,38 +107,11 @@ variable "app_node_port" {
   type        = number
   default     = 30080
 }
-
-variable "app_health_check_path" {
-  description = "Path the ALB polls on the app. Must return 200."
-  type        = string
-  default     = "/"
-}
-variable "product_node_port" {
-  description = "NodePort the weather app Service listens on. Must match the Service manifest."
-  type        = number
-  default     = 30080
-}
-variable "stage_node_port" {
-  description = "NodePort the weather app Service listens on. Must match the Service manifest."
-  type        = number
-  default     = 30081
-}
-
 variable "product_app_namespace" {
   type    = string
   default = "product"
 }
 variable "stage_app_namespace" {
-  type    = string
-  default = "stage"
-}
-
-variable "product_subdomain" {
-  type    = string
-  default = "weather"
-}
-
-variable "stage_subdomain" {
   type    = string
   default = "stage"
 }

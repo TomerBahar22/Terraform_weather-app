@@ -15,8 +15,7 @@ resource "aws_lb" "infra" {
 
 # Target groups
 
-# GitLab and Jenkins run outside the cluster, so they are registered by instance ID rather than by pod IP.
-# The ASG registers the NodePort target groups automatically.
+# GitLab and Jenkins run outside the cluster, so they are registered by instance ID.
 resource "aws_lb_target_group" "gitlab" {
   name        = "${var.project_name}-gitlab-tg"
   port        = 80
@@ -55,50 +54,8 @@ resource "aws_lb_target_group" "jenkins" {
   tags = { Name = "${var.project_name}-jenkins-tg" }
 }
 
-# NodePorts are cluster-wide unique, so each environment needs its own port
-# and therefore its own target group.
-resource "aws_lb_target_group" "product" {
-  name                 = "${var.project_name}-product-tg"
-  port                 = var.product_node_port
-  protocol             = "HTTP"
-  vpc_id               = var.vpc_id
-  target_type          = "instance"
-  deregistration_delay = 30
 
-  health_check {
-    path                = var.app_health_check_path
-    matcher             = "200"
-    interval            = 15
-    timeout             = 5
-    healthy_threshold   = 2
-    unhealthy_threshold = 3
-  }
-
-  tags = { Name = "${var.project_name}-product-tg" }
-}
-
-resource "aws_lb_target_group" "stage" {
-  name                 = "${var.project_name}-stage-tg"
-  port                 = var.stage_node_port
-  protocol             = "HTTP"
-  vpc_id               = var.vpc_id
-  target_type          = "instance"
-  deregistration_delay = 30
-
-  health_check {
-    path                = var.app_health_check_path
-    matcher             = "200"
-    interval            = 15
-    timeout             = 5
-    healthy_threshold   = 2
-    unhealthy_threshold = 3
-  }
-
-  tags = { Name = "${var.project_name}-stage-tg" }
-}
-
-
-# ASG Target registration
+# Target registration
 resource "aws_lb_target_group_attachment" "gitlab" {
   target_group_arn = aws_lb_target_group.gitlab.arn
   target_id        = var.gitlab_instance_id
@@ -109,17 +66,6 @@ resource "aws_lb_target_group_attachment" "jenkins" {
   target_group_arn = aws_lb_target_group.jenkins.arn
   target_id        = var.jenkins_instance_id
   port             = 8080
-}
-
-
-resource "aws_autoscaling_attachment" "product" {
-  autoscaling_group_name = var.node_asg_name
-  lb_target_group_arn    = aws_lb_target_group.product.arn
-}
-
-resource "aws_autoscaling_attachment" "stage" {
-  autoscaling_group_name = var.node_asg_name
-  lb_target_group_arn    = aws_lb_target_group.stage.arn
 }
 
 
@@ -161,49 +107,7 @@ resource "aws_lb_listener" "https" {
 }
 
 
-# Routing
-
-# Production is the only genuinely public host. by setting the source_ip condition to weather.tomerbahar.click,
-# the ALB will reject requests from any other source.
-resource "aws_lb_listener_rule" "product" {
-  listener_arn = aws_lb_listener.https.arn
-  priority     = 100
-
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.product.arn
-  }
-
-  condition {
-    host_header {
-      values = ["${var.product_subdomain}.${var.domain_name}"]
-    }
-  }
-}
-
-# Stage and the admin hosts are gated by source_ip. The ALB will reject requests from any other source. 
-resource "aws_lb_listener_rule" "stage" {
-  listener_arn = aws_lb_listener.https.arn
-  priority     = 110
-
-  action {
-    type             = "forward"
-    target_group_arn = aws_lb_target_group.stage.arn
-  }
-
-  condition {
-    host_header {
-      values = ["${var.stage_subdomain}.${var.domain_name}"]
-    }
-  }
-
-  condition {
-    source_ip {
-      values = ["${var.admin_ip}/32"]
-    }
-  }
-}
-
+# Routing — admin hosts gated by source_ip; unmatched requests hit the 404 default.
 resource "aws_lb_listener_rule" "gitlab" {
   listener_arn = aws_lb_listener.https.arn
   priority     = 200
@@ -255,34 +159,6 @@ resource "aws_lb_listener_rule" "jenkins" {
 
 data "aws_route53_zone" "main" {
   name = var.domain_name
-}
-
-# Alias records, not CNAMEs: they resolve to the ALB's current addresses
-# automatically and cost nothing to query. All four point at the same ALB;
-# the host header decides the backend.
-
-resource "aws_route53_record" "product" {
-  zone_id = data.aws_route53_zone.main.zone_id
-  name    = var.product_subdomain
-  type    = "A"
-
-  alias {
-    name                   = aws_lb.infra.dns_name
-    zone_id                = aws_lb.infra.zone_id
-    evaluate_target_health = true
-  }
-}
-
-resource "aws_route53_record" "stage" {
-  zone_id = data.aws_route53_zone.main.zone_id
-  name    = var.stage_subdomain
-  type    = "A"
-
-  alias {
-    name                   = aws_lb.infra.dns_name
-    zone_id                = aws_lb.infra.zone_id
-    evaluate_target_health = true
-  }
 }
 
 resource "aws_route53_record" "gitlab" {

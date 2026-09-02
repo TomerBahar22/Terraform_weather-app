@@ -39,27 +39,6 @@ variable "node_asg_names" {
   type = list(string)
 }
 
-variable "product_node_port" {
-  type = number
-}
-
-variable "stage_node_port" {
-  type = number
-}
-
-variable "product_subdomain" {
-  type    = string
-}
-
-variable "stage_subdomain" {
-  type    = string
-}
-
-variable "app_health_check_path" {
-  type    = string
-  default = "/"
-}
-
 variable "node_asg_name" {
   type = string
 }
