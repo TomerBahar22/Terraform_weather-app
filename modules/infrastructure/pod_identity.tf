@@ -1,6 +1,4 @@
-# ==============================================================================
 # 1. JENKINS AGENT: IAM + POD IDENTITY (For Pod Builds & ECR Pushes)
-# ==============================================================================
 data "aws_iam_policy_document" "build_assume" {
   statement {
     effect  = "Allow"
@@ -48,14 +46,11 @@ resource "aws_iam_role_policy" "ecr_push" {
   policy = data.aws_iam_policy_document.ecr_push.json
 }
 
-resource "kubernetes_service_account_v1" "jenkins_agent" {
-  metadata {
-    name      = var.build_service_account
-    namespace = var.build_namespace
-  }
-}
-
 # Pod Identity binds the build role to the agent SA (namespace + SA name).
+# The SA itself is created by the jenkins-bootstrap Helm chart, not Terraform.
+# This association is a string-matched mapping — it can exist before the SA does
+# and activates once a matching SA appears. Pure AWS resource: destroys without
+# needing cluster API access.
 resource "aws_eks_pod_identity_association" "build" {
   cluster_name    = module.eks.cluster_name
   namespace       = var.build_namespace
@@ -64,16 +59,15 @@ resource "aws_eks_pod_identity_association" "build" {
 }
 
 
-# jenkins controller runs outside the cluster, so it needs an IAM role to schedule agent pods in the build namespace and deploy into the app namespaces.
+# jenkins controller runs outside the cluster, so it needs an IAM role to
+# schedule agent pods in the build namespace.
 # The role is assumed by the controller's EC2 instance profile.
-# NOTE: still needed while Jenkins owns CD. Once Argo CD takes over deploys,
-# shrink this to build_namespace only (or remove).
+# NOTE: scope includes app_namespaces while Jenkins owns CD. Once Argo CD takes
+# over deploys, shrink this to build_namespace only.
 data "aws_iam_role" "jenkins_ec2_role" {
   name = var.jenkins_ec2_role_name
 }
 
-# Controller schedules agent pods in the build namespace and needs the app
-# namespaces for deploys — scope to those instead of cluster-wide admin.
 resource "aws_eks_access_policy_association" "jenkins_controller" {
   cluster_name  = module.eks.cluster_name
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy"
@@ -85,46 +79,8 @@ resource "aws_eks_access_policy_association" "jenkins_controller" {
   }
 }
 
-resource "kubernetes_namespace_v1" "app" {
-  for_each = toset(var.app_namespaces)
-  metadata {
-    name = each.value
-  }
-}
 
-# NOTE: grants the agent SA deploy rights in app namespaces for Jenkins-driven CD.
-# Becomes unnecessary once Argo CD owns deploys — remove in the Argo cleanup step.
-resource "kubernetes_role_binding_v1" "jenkins_agent_deployer" {
-  for_each = kubernetes_namespace_v1.app
-
-  metadata {
-    name      = "${var.project_name}-agent-deployer"
-    namespace = each.value.metadata[0].name
-  }
-
-  role_ref {
-    api_group = "rbac.authorization.k8s.io"
-    kind      = "ClusterRole"
-    name      = "edit"
-  }
-
-  subject {
-    kind      = "ServiceAccount"
-    name      = kubernetes_service_account_v1.jenkins_agent.metadata[0].name
-    namespace = var.build_namespace
-  }
-}
-
-resource "kubernetes_namespace_v1" "jenkins" {
-  metadata {
-    name = "jenkins"
-  }
-}
-
-# ==============================================================================
 # 2. AWS LOAD BALANCER CONTROLLER: IAM + POD IDENTITY
-#    Pods in kube-system provision ALBs from Ingress objects.
-# ==============================================================================
 
 # Official policy, downloaded to lbc_iam_policy.json (do not hand-edit).
 resource "aws_iam_policy" "lbc" {
