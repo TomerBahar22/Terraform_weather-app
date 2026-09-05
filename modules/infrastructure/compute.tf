@@ -9,6 +9,7 @@ resource "aws_instance" "gitlab" {
   vpc_security_group_ids = [aws_security_group.gitlab.id]
   iam_instance_profile   = var.gitlab_instance_profile_name
   monitoring             = true
+  private_ip = "10.0.17.18"
 
   root_block_device {
     volume_size           = 50
@@ -27,6 +28,7 @@ resource "aws_instance" "gitlab" {
     Role = "scm"
   }
 }
+
 
 
 # Jenkins controller run outside the cluster
@@ -72,9 +74,6 @@ resource "aws_ecr_repository" "app" {
   }
 }
 
-# Untagged layers accumulate fastest -- every rebuilt image orphans the
-# previous one's layers. Rules are evaluated in rulePriority order and the
-# "any" rule must be last.
 resource "aws_ecr_lifecycle_policy" "app" {
   repository = aws_ecr_repository.app.name
 

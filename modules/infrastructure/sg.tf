@@ -76,6 +76,15 @@ resource "aws_vpc_security_group_ingress_rule" "gitlab_from_nodes" {
   description                  = "Agent pods cloning repositories"
 }
 
+resource "aws_vpc_security_group_ingress_rule" "gitlab_from_vpc" {
+  security_group_id = aws_security_group.gitlab.id  
+  cidr_ipv4         = "10.0.0.0/16"  
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  description       = "In-VPC clients (EKS/Argo) reach GitLab"
+}
+
 resource "aws_vpc_security_group_egress_rule" "gitlab_all" {
   security_group_id = aws_security_group.gitlab.id
   cidr_ipv4         = "0.0.0.0/0"

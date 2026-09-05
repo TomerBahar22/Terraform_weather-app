@@ -85,4 +85,3 @@ module "eks" {
     Terraform = "true"
   }
 }
-
