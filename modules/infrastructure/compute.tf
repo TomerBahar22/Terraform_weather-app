@@ -23,6 +23,11 @@ resource "aws_instance" "gitlab" {
     http_endpoint = "enabled"
   }
 
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
+
   tags = {
     Name = "${var.project_name}-gitlab"
     Role = "scm"
@@ -36,6 +41,7 @@ resource "aws_instance" "jenkins" {
   ami                    = var.jenkins_ami
   instance_type          = "t3.medium"
   subnet_id              = aws_subnet.private[0].id
+  private_ip             = "10.0.19.125"
   vpc_security_group_ids = [aws_security_group.jenkins.id]
   iam_instance_profile   = var.jenkins_instance_profile_name
   monitoring             = true
@@ -50,6 +56,10 @@ resource "aws_instance" "jenkins" {
   metadata_options {
     http_tokens   = "required"
     http_endpoint = "enabled"
+  }
+
+  lifecycle {
+    ignore_changes = [ami]
   }
 
   tags = {
