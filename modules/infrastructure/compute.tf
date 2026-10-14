@@ -1,6 +1,24 @@
 data "aws_caller_identity" "current" {}
 
 
+# Long-lived resources from the persistent stack (../../persistent), looked up by name.
+data "aws_ebs_volume" "gitlab_data" {
+  most_recent = true
+  filter {
+    name   = "tag:Name"
+    values = ["${var.project_name}-gitlab-data"]
+  }
+}
+
+data "aws_ebs_volume" "jenkins_data" {
+  most_recent = true
+  filter {
+    name   = "tag:Name"
+    values = ["${var.project_name}-jenkins-data"]
+  }
+}
+
+
 # GitLab ec2 instance run outside the cluster
 resource "aws_instance" "gitlab" {
   ami                    = var.gitlab_ami
@@ -9,7 +27,13 @@ resource "aws_instance" "gitlab" {
   vpc_security_group_ids = [aws_security_group.gitlab.id]
   iam_instance_profile   = var.gitlab_instance_profile_name
   monitoring             = true
-  private_ip = "10.0.17.18"
+  private_ip             = "10.0.17.18"
+
+  # Mounts the persistent data volume over the GitLab data directory at boot
+  user_data = templatefile("${path.module}/mount_data.sh.tpl", {
+    volume_id   = data.aws_ebs_volume.gitlab_data.id
+    mount_point = var.gitlab_data_path
+  })
 
   root_block_device {
     volume_size           = 50
@@ -25,6 +49,11 @@ resource "aws_instance" "gitlab" {
 
   lifecycle {
     ignore_changes = [ami]
+
+    precondition {
+      condition     = data.aws_ebs_volume.gitlab_data.availability_zone == aws_subnet.private[0].availability_zone
+      error_message = "The GitLab data volume must be in the same AZ as the first private subnet."
+    }
   }
 
 
@@ -32,6 +61,14 @@ resource "aws_instance" "gitlab" {
     Name = "${var.project_name}-gitlab"
     Role = "scm"
   }
+}
+
+# Stopping the instance first unmounts the volume cleanly before it is detached on destroy.
+resource "aws_volume_attachment" "gitlab_data" {
+  device_name                    = "/dev/sdf"
+  volume_id                      = data.aws_ebs_volume.gitlab_data.id
+  instance_id                    = aws_instance.gitlab.id
+  stop_instance_before_detaching = true
 }
 
 
@@ -46,6 +83,12 @@ resource "aws_instance" "jenkins" {
   iam_instance_profile   = var.jenkins_instance_profile_name
   monitoring             = true
 
+  # Mounts the persistent data volume over JENKINS_HOME at boot
+  user_data = templatefile("${path.module}/mount_data.sh.tpl", {
+    volume_id   = data.aws_ebs_volume.jenkins_data.id
+    mount_point = var.jenkins_data_path
+  })
+
   root_block_device {
     volume_size           = 50
     volume_type           = "gp3"
@@ -60,6 +103,11 @@ resource "aws_instance" "jenkins" {
 
   lifecycle {
     ignore_changes = [ami]
+
+    precondition {
+      condition     = data.aws_ebs_volume.jenkins_data.availability_zone == aws_subnet.private[0].availability_zone
+      error_message = "The Jenkins data volume must be in the same AZ as the first private subnet."
+    }
   }
 
   tags = {
@@ -68,48 +116,33 @@ resource "aws_instance" "jenkins" {
   }
 }
 
+resource "aws_volume_attachment" "jenkins_data" {
+  device_name                    = "/dev/sdf"
+  volume_id                      = data.aws_ebs_volume.jenkins_data.id
+  instance_id                    = aws_instance.jenkins.id
+  stop_instance_before_detaching = true
+}
+
 # ECR
 
-resource "aws_ecr_repository" "app" {
+# Owned by the persistent stack, so the daily destroy never touches it.
+data "aws_ecr_repository" "app" {
   name = var.ecr_repository_name
+}
 
-  image_tag_mutability = "IMMUTABLE"
+# Forget the repository and its policy from this stack's state without deleting them.
+removed {
+  from = aws_ecr_repository.app
 
-  image_scanning_configuration {
-    scan_on_push = true
-  }
-
-  tags = {
-    Name = var.ecr_repository_name
+  lifecycle {
+    destroy = false
   }
 }
 
-resource "aws_ecr_lifecycle_policy" "app" {
-  repository = aws_ecr_repository.app.name
+removed {
+  from = aws_ecr_lifecycle_policy.app
 
-  policy = jsonencode({
-    rules = [
-      {
-        rulePriority = 1
-        description  = "Expire untagged images after 1 day"
-        selection = {
-          tagStatus   = "untagged"
-          countType   = "sinceImagePushed"
-          countUnit   = "days"
-          countNumber = 1
-        }
-        action = { type = "expire" }
-      },
-      {
-        rulePriority = 2
-        description  = "Keep only the 20 most recent images"
-        selection = {
-          tagStatus   = "any"
-          countType   = "imageCountMoreThan"
-          countNumber = 20
-        }
-        action = { type = "expire" }
-      }
-    ]
-  })
+  lifecycle {
+    destroy = false
+  }
 }

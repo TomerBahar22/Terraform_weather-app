@@ -76,15 +76,6 @@ resource "aws_vpc_security_group_ingress_rule" "gitlab_from_nodes" {
   description                  = "Agent pods cloning repositories"
 }
 
-resource "aws_vpc_security_group_ingress_rule" "gitlab_from_vpc" {
-  security_group_id = aws_security_group.gitlab.id  
-  cidr_ipv4         = "10.0.0.0/16"  
-  ip_protocol       = "tcp"
-  from_port         = 443
-  to_port           = 443
-  description       = "In-VPC clients (EKS/Argo) reach GitLab"
-}
-
 resource "aws_vpc_security_group_egress_rule" "gitlab_all" {
   security_group_id = aws_security_group.gitlab.id
   cidr_ipv4         = "0.0.0.0/0"
@@ -162,24 +153,4 @@ resource "aws_vpc_security_group_ingress_rule" "cluster_from_jenkins" {
   to_port                      = 443
   ip_protocol                  = "tcp"
   description                  = "Jenkins controller to EKS API server"
-}
-
-#product security group rules
-resource "aws_vpc_security_group_ingress_rule" "nodes_from_alb_product" {
-  security_group_id            = module.eks.node_security_group_id
-  referenced_security_group_id = aws_security_group.infra_alb.id
-  from_port                    = var.product_node_port
-  to_port                      = var.product_node_port
-  ip_protocol                  = "tcp"
-  description                  = "ALB to production NodePort"
-}
-
-#stage security group rules
-resource "aws_vpc_security_group_ingress_rule" "nodes_from_alb_stage" {
-  security_group_id            = module.eks.node_security_group_id
-  referenced_security_group_id = aws_security_group.infra_alb.id
-  from_port                    = var.stage_node_port
-  to_port                      = var.stage_node_port
-  ip_protocol                  = "tcp"
-  description                  = "ALB to staging NodePort"
 }

@@ -32,7 +32,5 @@ module "aws_alb" {
   gitlab_instance_id  = module.infrastructure.gitlab_instance_id
   jenkins_instance_id = module.infrastructure.jenkins_instance_id
 
-  admin_ip              = local.my_ip
-  node_asg_names        = module.infrastructure.node_asg_names
-  node_asg_name         = module.infrastructure.node_asg_name
+  admin_ip = local.my_ip
 }

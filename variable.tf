@@ -95,23 +95,3 @@ variable "ecr_repository_name" {
   type        = string
   default     = "weather-app"
 }
-
-variable "app_subdomain" {
-  description = "Subdomain for the weather app"
-  type        = string
-  default     = "weather"
-}
-
-variable "app_node_port" {
-  description = "NodePort for the weather app. Must match nodePort in service.yaml."
-  type        = number
-  default     = 30080
-}
-variable "product_app_namespace" {
-  type    = string
-  default = "product"
-}
-variable "stage_app_namespace" {
-  type    = string
-  default = "stage"
-}

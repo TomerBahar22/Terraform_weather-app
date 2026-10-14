@@ -34,11 +34,3 @@ variable "jenkins_instance_id" {
 variable "admin_ip" {
   type = string
 }
-
-variable "node_asg_names" {
-  type = list(string)
-}
-
-variable "node_asg_name" {
-  type = string
-}

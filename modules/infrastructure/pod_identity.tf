@@ -37,7 +37,7 @@ data "aws_iam_policy_document" "ecr_push" {
       "ecr:GetDownloadUrlForLayer",
       "ecr:DescribeImages"
     ]
-    resources = [aws_ecr_repository.app.arn]
+    resources = [data.aws_ecr_repository.app.arn]
   }
 }
 
@@ -57,27 +57,6 @@ resource "aws_eks_pod_identity_association" "build" {
   namespace       = var.build_namespace
   service_account = var.build_service_account
   role_arn        = aws_iam_role.build.arn
-}
-
-
-# jenkins controller runs outside the cluster, so it needs an IAM role to
-# schedule agent pods in the build namespace.
-# The role is assumed by the controller's EC2 instance profile.
-# NOTE: scope includes app_namespaces while Jenkins owns CD. Once Argo CD takes
-# over deploys, shrink this to build_namespace only.
-data "aws_iam_role" "jenkins_ec2_role" {
-  name = var.jenkins_ec2_role_name
-}
-
-resource "aws_eks_access_policy_association" "jenkins_controller" {
-  cluster_name  = module.eks.cluster_name
-  policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAdminPolicy"
-  principal_arn = data.aws_iam_role.jenkins_ec2_role.arn
-
-  access_scope {
-    type       = "namespace"
-    namespaces = concat([var.build_namespace], var.app_namespaces)
-  }
 }
 
 

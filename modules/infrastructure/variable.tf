@@ -67,26 +67,6 @@ variable "admin_ip" {
   }
 }
 
-variable "product_node_port" {
-  description = "NodePort the weather app Service listens on. Must match the Service manifest."
-  type        = number
-  default     = 30080
-}
-variable "stage_node_port" {
-  description = "NodePort the weather app Service listens on. Must match the Service manifest."
-  type        = number
-  default     = 30081
-}
-
-variable "product_app_namespace" {
-  type    = string
-  default = "product"
-}
-variable "stage_app_namespace" {
-  type    = string
-  default = "stage"
-}
-
 variable "build_namespace" {
   description = "Namespace where Jenkins agent pods run"
   type        = string
@@ -97,14 +77,15 @@ variable "build_service_account" {
   type    = string
   default = "jenkins-agent"
 }
-variable "app_namespaces" {
-  description = "Namespaces the Jenkins agent deploys into"
-  type        = list(string)
-  default     = ["product", "stage"]
+
+variable "gitlab_data_path" {
+  description = "Host directory GitLab keeps its data in (GITLAB_HOME, bind-mounted into the container)"
+  type        = string
+  default     = "/srv/gitlab"
 }
 
-variable "jenkins_ec2_role_name" {
-  description = "Name of the pre-existing Jenkins EC2 instance role"
+variable "jenkins_data_path" {
+  description = "Host directory of the jenkins_home Docker volume (check: docker volume inspect jenkins_jenkins_home)"
   type        = string
-  default     = "SSM_EKSInstanceRole"
+  default     = "/var/lib/docker/volumes/jenkins_jenkins_home/_data"
 }

@@ -6,3 +6,5 @@
 terraform.tfvars
 *.auto.tfvars
 crash.log
+bringup.sh
+teardown.sh

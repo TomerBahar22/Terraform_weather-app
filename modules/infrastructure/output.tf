@@ -43,18 +43,10 @@ output "node_security_group_id" {
   value = module.eks.node_security_group_id
 }
 
-output "node_asg_names" {
-  description = "Attach to a target group so spot replacements register automatically"
-  value       = module.eks.eks_managed_node_groups_autoscaling_group_names
-}
-
 output "ecr_repository_url" {
-  value = aws_ecr_repository.app.repository_url
+  value = data.aws_ecr_repository.app.repository_url
 }
 
-output "node_asg_name" {
-  value = module.eks.eks_managed_node_groups_autoscaling_group_names[0]
-}
 output "build_role_arn" {
   description = "Annotate the agent ServiceAccount with this"
   value       = aws_iam_role.build.arn

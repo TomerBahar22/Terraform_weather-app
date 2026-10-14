@@ -24,7 +24,18 @@ output "detected_admin_ip" {
   description = "IP currently allowed through the ALB and EKS endpoint"
   value       = local.my_ip
 }
+
 output "vpc_id" {
   description = "VPC ID"
   value       = module.infrastructure.vpc_id
+}
+
+output "region" {
+  description = "Read by bringup.sh / teardown.sh"
+  value       = var.region
+}
+
+output "domain_name" {
+  description = "Read by bringup.sh / teardown.sh"
+  value       = var.domain_name
 }
