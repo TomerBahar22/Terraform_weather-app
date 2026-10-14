@@ -1,0 +1,146 @@
+# n8n for the pipeline analyser agent. Applied by bringup.sh with envsubst
+# (only ${N8N_VERSION} ${N8N_HOST} ${ADMIN_IP} ${CONFIG_HASH} are replaced).
+#
+# Rebuilt from git every day: the database lives in the pod (emptyDir). At start,
+# the init container imports the credentials (Secret n8n-credentials, built by
+# bringup.sh from ~/.n8n-agent.env) and the workflows (ConfigMap n8n-workflows,
+# from k8s/n8n/workflows/*.json) and publishes them. UI edits are lost on the next
+# pod restart unless exported back to git (see README "n8n").
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: n8n
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n8n
+  namespace: n8n
+  labels:
+    app: n8n
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # one SQLite database per pod; never two pods at once
+  selector:
+    matchLabels:
+      app: n8n
+  template:
+    metadata:
+      labels:
+        app: n8n
+      annotations:
+        # changes when credentials or workflows change, so bringup.sh restarts the pod
+        config-hash: "${CONFIG_HASH}"
+    spec:
+      securityContext:
+        runAsUser: 1000 # the image's "node" user
+        runAsGroup: 1000
+        fsGroup: 1000
+      initContainers:
+        - name: import
+          image: docker.io/n8nio/n8n:${N8N_VERSION}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              n8n import:credentials --input=/import/credentials/credentials.json
+              if ls /import/workflows/*.json >/dev/null 2>&1; then
+                n8n import:workflow --separate --input=/import/workflows
+                for f in /import/workflows/*.json; do
+                  id=$(node -e "process.stdout.write(require('$f').id)")
+                  n8n publish:workflow --id="$id"
+                done
+              fi
+          envFrom:
+            - secretRef:
+                name: n8n-env
+          volumeMounts:
+            - { name: data, mountPath: /home/node/.n8n }
+            - { name: credentials, mountPath: /import/credentials, readOnly: true }
+            - { name: workflows, mountPath: /import/workflows, readOnly: true }
+      containers:
+        - name: n8n
+          image: docker.io/n8nio/n8n:${N8N_VERSION}
+          ports:
+            - name: http
+              containerPort: 5678
+          envFrom:
+            - secretRef:
+                name: n8n-env # encryption key + owner login (managed by env)
+          env:
+            - { name: N8N_HOST, value: "${N8N_HOST}" }
+            - { name: N8N_PROTOCOL, value: https }
+            - { name: N8N_PORT, value: "5678" }
+            - { name: WEBHOOK_URL, value: "https://${N8N_HOST}/" }
+            - { name: N8N_PROXY_HOPS, value: "1" } # behind the ALB
+            - { name: GENERIC_TIMEZONE, value: Asia/Jerusalem }
+            - { name: TZ, value: Asia/Jerusalem }
+            - { name: N8N_DIAGNOSTICS_ENABLED, value: "false" }
+            - { name: N8N_PERSONALIZATION_ENABLED, value: "false" }
+          readinessProbe:
+            httpGet: { path: /healthz/readiness, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { memory: 768Mi }
+          volumeMounts:
+            - { name: data, mountPath: /home/node/.n8n }
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: credentials
+          secret:
+            secretName: n8n-credentials
+        - name: workflows
+          configMap:
+            name: n8n-workflows
+---
+# Jenkins agent pods call the webhook in-cluster:
+#   http://n8n.n8n.svc.cluster.local:5678/webhook/<path>
+apiVersion: v1
+kind: Service
+metadata:
+  name: n8n
+  namespace: n8n
+spec:
+  selector:
+    app: n8n
+  ports:
+    - name: http
+      port: 5678
+      targetPort: http
+---
+# The editor UI, on the shared app ALB, only from the admin IP
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: n8n
+  namespace: n8n
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/group.name: weather-app
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:eu-north-1:596451157577:certificate/000a048a-c220-4044-990e-cc37777c4b6c
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+    alb.ingress.kubernetes.io/conditions.n8n: '[{"field":"source-ip","sourceIpConfig":{"values":["${ADMIN_IP}/32"]}}]'
+spec:
+  ingressClassName: alb
+  rules:
+    - host: ${N8N_HOST}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: n8n
+                port:
+                  name: http

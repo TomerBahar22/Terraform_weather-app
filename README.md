@@ -37,6 +37,12 @@ terraform/
 ├── k8s/
 │   ├── monitoring-values.yaml  # kube-prometheus-stack values (installed by bringup.sh)
 │   └── weather-dashboard.yaml  # Grafana dashboard for the weather app
+│   └── n8n/                    # pipeline analyser agent (see below)
+│       ├── n8n.yaml                     # Deployment/Service/Ingress (envsubst by bringup.sh)
+│       ├── credentials.template.json    # credential placeholders, filled from ~/.n8n-agent.env
+│       ├── agent.env.example            # template for ~/.n8n-agent.env
+│       ├── build_pipeline_analyser.py   # generates the workflow JSON (edit this, not the JSON)
+│       └── workflows/pipeline-analyser.json
 └── modules/
     ├── infrastructure/
     │   ├── network.tf          # VPC, subnets, NAT, S3 gateway endpoint
@@ -112,8 +118,9 @@ The first apply takes 15–20 minutes, most of it for the EKS control plane.
 2. Registers the `weather-deploy` repo in Argo CD
 3. Creates the Jenkins namespace, service accounts and the app secrets
 4. Installs monitoring: Prometheus + Grafana (see below)
-5. Applies the Argo CD root app
-6. Points the stage, prod and Grafana DNS records at the app ALB
+5. Installs n8n with the pipeline analyser agent, if `~/.n8n-agent.env` is filled in (see below)
+6. Applies the Argo CD root app
+7. Points the stage, prod, Grafana and n8n DNS records at the app ALB
 
 ### Monitoring
 
@@ -140,6 +147,25 @@ Shell access to GitLab and Jenkins (no SSH keys, no bastion, no open ports):
 aws ssm start-session --target <instance-id>
 ```
 
+### Pipeline analyser agent (n8n)
+
+When a Jenkins build fails, the agent analyses the log, finds the root cause, opens a fix **merge request** in GitLab (never merges) and emails a report.
+
+```
+Jenkins post { failure } ──▶ n8n webhook (in-cluster, X-Webhook-Secret)
+  ──▶ build log from Jenkins (10.0.19.125:8080) ──▶ failing stage + error lines
+  ──▶ repo files at the failing commit from GitLab (10.0.17.18)
+  ──▶ Gemini (JSON: category, root cause, evidence, fixable, changes)
+  ──▶ guardrails ──▶ fixable? branch ai-fix/<branch>-<build> + commit + MR into the failing branch
+  ──▶ email (Gmail SMTP): root cause, evidence, suggested fix, MR link
+```
+
+- **Never merges:** the GitLab token is a **Developer** project access token on `weather`; protected branches only allow Maintainers to merge or push.
+- **Guardrails:** an MR is opened only for `code`/`config` failures with medium/high confidence, in `weather`, changing at most 3 files that the model was shown (no new files, no secrets/`.env`). Everything else (infra, flaky, unknown, refused changes) gets the email only. `ai-fix/*` branches are never analysed, so a bad fix can't loop.
+- **Rebuilt daily from git:** n8n's database lives in the pod. At start, an init container imports the credentials (built by `bringup.sh` from `~/.n8n-agent.env`) and `workflows/*.json`, and publishes them. **Changes made in the n8n UI are lost** at the next restart: make them in `build_pipeline_analyser.py`, run it, commit the JSON, re-run `bringup.sh`.
+- **Setup:** copy `k8s/n8n/agent.env.example` to `~/.n8n-agent.env` (`chmod 600`) and fill it in; add the same webhook secret in Jenkins as a Secret text credential with ID `n8n-webhook-secret`. Without the file, `bringup.sh` skips n8n.
+- **UI:** `https://n8n.<domain>` (admin IP only), login = `N8N_OWNER_EMAIL` / `N8N_OWNER_PASSWORD` from `~/.n8n-agent.env`. Executions show each run step by step.
+
 ### Teardown
 
 Run `./teardown.sh`. Don't run a plain `terraform destroy`: the app ALB is created by the Load Balancer Controller, not Terraform, so it must be deleted first or the VPC destroy will hang.
@@ -148,7 +174,7 @@ The script:
 1. Deletes the Argo CD apps and Ingresses
 2. Waits for the app ALB to be removed
 3. Cleans up any leftover `k8s-*` ALBs, target groups and security groups
-4. Removes the `stage`, `weather` and `grafana` DNS records that `bringup.sh` created
+4. Removes the `stage`, `weather`, `grafana` and `n8n` DNS records that `bringup.sh` created
 5. Runs `terraform destroy` and exits with an error if it fails
 6. Checks that the state is empty, no `k8s-*` ALBs are left, and the data volumes are detached
 
