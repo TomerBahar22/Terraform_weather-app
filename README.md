@@ -24,7 +24,7 @@ Private subnets are `/20` because the AWS VPC CNI gives every pod a real VPC IP 
 ## Repository structure
 
 ```
-terraform_eks/
+terraform/
 ├── main.tf              # module wiring
 ├── provider.tf          # providers + S3 backend
 ├── variable.tf          # root variables and defaults
@@ -34,6 +34,9 @@ terraform_eks/
 ├── teardown.sh          # safe destroy (gitignored)
 ├── output.tf
 ├── persistent/          # separate stack, never destroyed: ECR + GitLab/Jenkins data volumes
+├── k8s/
+│   ├── monitoring-values.yaml  # kube-prometheus-stack values (installed by bringup.sh)
+│   └── weather-dashboard.yaml  # Grafana dashboard for the weather app
 └── modules/
     ├── infrastructure/
     │   ├── network.tf          # VPC, subnets, NAT, S3 gateway endpoint
@@ -108,8 +111,21 @@ The first apply takes 15–20 minutes, most of it for the EKS control plane.
 1. Installs the AWS Load Balancer Controller and Argo CD
 2. Registers the `weather-deploy` repo in Argo CD
 3. Creates the Jenkins namespace, service accounts and the app secrets
-4. Applies the Argo CD root app
-5. Points the stage and prod DNS records at the app ALB
+4. Installs monitoring: Prometheus + Grafana (see below)
+5. Applies the Argo CD root app
+6. Points the stage, prod and Grafana DNS records at the app ALB
+
+### Monitoring
+
+`bringup.sh` installs **kube-prometheus-stack** (pinned chart version) into the `monitoring` namespace, with `k8s/monitoring-values.yaml`:
+
+- Prometheus (1 day retention, in-pod storage, so it starts empty every day), Grafana, node-exporter, kube-state-metrics. Alertmanager and the default alert rules are off.
+- Prometheus scrapes every `ServiceMonitor` in the cluster. The weather chart ships one per environment, scraping the app's metrics port (9200, not routed by the Ingress).
+- Grafana: `https://grafana.<domain>`, on the shared app ALB, **only reachable from the admin IP**. User `admin`; the password is generated once per cluster:
+  ```bash
+  kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d; echo
+  ```
+- Dashboards: the built-in **Kubernetes / Compute Resources / Namespace (Pods)** for pod CPU/memory per environment, and **Weather App** (`k8s/weather-dashboard.yaml`): requests and latency per route, WeatherAPI calls by result and latency, pod CPU/memory/restarts, for stage or prod.
 
 Configure `kubectl`:
 
@@ -132,7 +148,7 @@ The script:
 1. Deletes the Argo CD apps and Ingresses
 2. Waits for the app ALB to be removed
 3. Cleans up any leftover `k8s-*` ALBs, target groups and security groups
-4. Removes the `stage` and `weather` DNS records that `bringup.sh` created
+4. Removes the `stage`, `weather` and `grafana` DNS records that `bringup.sh` created
 5. Runs `terraform destroy` and exits with an error if it fails
 6. Checks that the state is empty, no `k8s-*` ALBs are left, and the data volumes are detached
 

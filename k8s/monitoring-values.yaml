@@ -1,0 +1,80 @@
+# kube-prometheus-stack values, installed by bringup.sh as release "monitoring" in
+# namespace "monitoring". Sized for one small spot node; data lives in the pods
+# (emptyDir) and is gone after the daily teardown.
+# bringup.sh adds the Grafana source-IP restriction (current admin IP) on top.
+
+# Not used: alerts are not routed anywhere in this lab
+alertmanager:
+  enabled: false
+defaultRules:
+  create: false
+
+# EKS runs these on the managed control plane; they can't be scraped
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+# kube-proxy on EKS only exposes metrics on 127.0.0.1
+kubeProxy:
+  enabled: false
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 96Mi }
+    limits: { memory: 192Mi }
+
+prometheus:
+  prometheusSpec:
+    retention: 1d
+    retentionSize: 2GB
+    scrapeInterval: 30s
+    # pick up ServiceMonitors from every namespace, not only ones labelled for this release
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 200m, memory: 400Mi }
+      limits: { memory: 800Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 128Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 64Mi }
+
+grafana:
+  # admin user/password come from a secret bringup.sh creates once
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  # 256Mi gets OOMKilled while Grafana 13 loads the ~30 default dashboards
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  # dashboards from ConfigMaps labelled grafana_dashboard=1 in any namespace
+  sidecar:
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+  ingress:
+    enabled: true
+    ingressClassName: alb
+    hosts:
+      - grafana.tomerbahar.click
+    path: /
+    pathType: Prefix
+    annotations:
+      alb.ingress.kubernetes.io/scheme: internet-facing
+      alb.ingress.kubernetes.io/target-type: ip
+      # same shared ALB as the weather app
+      alb.ingress.kubernetes.io/group.name: weather-app
+      alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+      alb.ingress.kubernetes.io/ssl-redirect: "443"
+      alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:eu-north-1:596451157577:certificate/000a048a-c220-4044-990e-cc37777c4b6c
+      alb.ingress.kubernetes.io/healthcheck-path: /api/health
