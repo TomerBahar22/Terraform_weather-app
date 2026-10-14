@@ -23,9 +23,11 @@ resource "aws_lb_target_group" "gitlab" {
   vpc_id      = var.vpc_id
   target_type = "instance"
 
+  # Not /-/health: GitLab answers 404 there to IPs outside its monitoring
+  # allow-list, which includes the ALB.
   health_check {
-    path                = "/-/health"
-    matcher             = "200,302"
+    path                = "/users/sign_in"
+    matcher             = "200"
     interval            = 30
     timeout             = 5
     healthy_threshold   = 2
