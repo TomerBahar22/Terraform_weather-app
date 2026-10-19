@@ -13,3 +13,7 @@ output "jenkins_data_volume_id" {
 output "mongo_data_volume_id" {
   value = aws_ebs_volume.mongo_data.id
 }
+
+output "pg_backup_bucket" {
+  value = aws_s3_bucket.pg_backups.bucket
+}

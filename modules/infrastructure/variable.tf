@@ -89,3 +89,15 @@ variable "jenkins_data_path" {
   type        = string
   default     = "/var/lib/docker/volumes/jenkins_jenkins_home/_data"
 }
+
+variable "pg_namespace" {
+  description = "Namespace of the CloudNativePG cluster"
+  type        = string
+  default     = "postgres"
+}
+
+variable "pg_cluster_name" {
+  description = "CloudNativePG Cluster name; CNPG creates a ServiceAccount with the same name"
+  type        = string
+  default     = "weather-pg"
+}

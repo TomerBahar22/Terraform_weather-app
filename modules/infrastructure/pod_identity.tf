@@ -123,4 +123,59 @@ resource "aws_iam_role" "ebs_csi_driver" {
 }
 
 
+# 4. POSTGRES BACKUPS (CloudNativePG + Barman Cloud plugin): IAM + POD IDENTITY
 
+# The bucket lives in the persistent stack; look it up by name (same pattern as ECR).
+data "aws_s3_bucket" "pg_backups" {
+  bucket = "${var.project_name}-pg-backups-${data.aws_caller_identity.current.account_id}"
+}
+
+data "aws_iam_policy_document" "pg_backup_assume" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "pg_backup" {
+  name               = "${var.project_name}-pg-backup"
+  assume_role_policy = data.aws_iam_policy_document.pg_backup_assume.json
+}
+
+# Only this bucket: list it, and read/write/delete the backup files in it.
+data "aws_iam_policy_document" "pg_backup" {
+  statement {
+    sid       = "ListBucket"
+    effect    = "Allow"
+    actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
+    resources = [data.aws_s3_bucket.pg_backups.arn]
+  }
+
+  statement {
+    sid       = "ReadWriteBackups"
+    effect    = "Allow"
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["${data.aws_s3_bucket.pg_backups.arn}/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "pg_backup" {
+  name   = "pg-backup-s3"
+  role   = aws_iam_role.pg_backup.id
+  policy = data.aws_iam_policy_document.pg_backup.json
+}
+
+# Binds the role to the ServiceAccount CNPG creates for the Cluster (named after it).
+# A separate association is fine here: the Postgres pods start long after
+# terraform apply (bringup.sh creates the Cluster), so there's no startup race.
+resource "aws_eks_pod_identity_association" "pg_backup" {
+  cluster_name    = module.eks.cluster_name
+  namespace       = var.pg_namespace
+  service_account = var.pg_cluster_name
+  role_arn        = aws_iam_role.pg_backup.arn
+}
