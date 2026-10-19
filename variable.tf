@@ -53,9 +53,9 @@ variable "kubernetes_version" {
 }
 
 variable "node_instance_types" {
-  description = "Instance types for the node group. Multiple types means multiple spot capacity pools."
+  description = "Instance types for the node group. Multiple types means multiple spot capacity pools. All 8 GiB: 4 GiB types (c5.large) fill up on memory requests."
   type        = list(string)
-  default     = ["t3.large", "m5.large", "m6i.large", "c5.large"]
+  default     = ["t3.large", "m5.large", "m6i.large"]
 }
 
 variable "gitlab_ami" {

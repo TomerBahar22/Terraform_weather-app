@@ -43,9 +43,10 @@ module "eks" {
   eks_managed_node_groups = {
     default = {
       subnet_ids   = [aws_subnet.private[0].id]
-      min_size     = 1
+      # 2 nodes: one node hits the pod limit (29-35 pods per .large with the VPC CNI)
+      min_size     = 2
       max_size     = 3
-      desired_size = 1
+      desired_size = 2
 
       # Spot capacity is per instance type per AZ. Several types means
       # several pools, so one exhausted pool does not mean zero nodes.
