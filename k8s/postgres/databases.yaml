@@ -1,0 +1,25 @@
+# The two databases, one per environment, each owned by its own role.
+# Applied by bringup.sh once the Cluster is Ready. On a recovery day they already
+# exist (restored from S3) and CNPG just adopts them. Deleting these objects does
+# NOT drop the databases (default reclaim policy: retain).
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: weather-stage
+  namespace: postgres
+spec:
+  name: weather_stage
+  owner: weather_stage
+  cluster:
+    name: weather-pg
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: weather-prod
+  namespace: postgres
+spec:
+  name: weather_prod
+  owner: weather_prod
+  cluster:
+    name: weather-pg

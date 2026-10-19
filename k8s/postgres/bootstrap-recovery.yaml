@@ -1,0 +1,12 @@
+  # every day after: restore yesterday's data (base backup + all archived WAL) from S3.
+  # PG_SOURCE = the newest weather-pg-* folder that has a base backup.
+  bootstrap:
+    recovery:
+      source: previous
+  externalClusters:
+    - name: previous
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: weather-pg-backups
+          serverName: ${PG_SOURCE}

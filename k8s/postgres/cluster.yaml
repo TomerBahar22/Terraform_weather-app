@@ -1,0 +1,56 @@
+# CloudNativePG Cluster for user accounts. Rendered by bringup.sh (envsubst):
+#   PG_SERVER_NAME  this run's backup folder in S3 (weather-pg-YYYYMMDDHHMM). New on every
+#                      bringup: CNPG refuses to archive into a folder another cluster wrote.
+#   PG_BOOTSTRAP    bootstrap-initdb.yaml (first day ever) or bootstrap-recovery.yaml
+#                      (every day after: restore from the newest folder that has a base backup)
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: weather-pg # also the name of the ServiceAccount that Pod Identity binds to
+  namespace: postgres
+spec:
+  instances: 1
+  # PostgreSQL image: the operator's default, pinned by the cnpg chart version
+  # (weather-deploy/apps/cnpg.yaml). A major upgrade must be done on purpose.
+
+  storage:
+    storageClass: gp3
+    size: 2Gi
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+  # one login role per environment; passwords come from Secrets created by bringup.sh
+  managed:
+    roles:
+      - name: weather_stage
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-weather-stage
+      - name: weather_prod
+        ensure: present
+        login: true
+        passwordSecret:
+          name: pg-weather-prod
+
+  # isolation: each app user may connect only to its own database
+  postgresql:
+    pg_hba:
+      - host weather_stage weather_stage all scram-sha-256
+      - host weather_prod  weather_prod  all scram-sha-256
+      - host all weather_stage,weather_prod all reject
+
+  # continuous backup (WAL + base backups) to S3 through the Barman Cloud plugin
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: weather-pg-backups
+        serverName: ${PG_SERVER_NAME}
+
+${PG_BOOTSTRAP}

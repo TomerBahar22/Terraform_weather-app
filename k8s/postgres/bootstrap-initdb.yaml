@@ -1,0 +1,7 @@
+  # first day ever (no backup in S3 yet): create a fresh database
+  bootstrap:
+    initdb:
+      database: weather_stage
+      owner: weather_stage
+      secret:
+        name: pg-weather-stage

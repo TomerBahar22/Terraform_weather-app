@@ -1,0 +1,19 @@
+# Where the Postgres backups go (Barman Cloud plugin). Rendered by bringup.sh:
+#   PG_BACKUP_BUCKET  the bucket from terraform/persistent (output pg_backup_bucket)
+# Credentials: none stored. The Postgres pod's ServiceAccount (weather-pg) gets an
+# IAM role through EKS Pod Identity (terraform pod_identity.tf, section 4).
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: weather-pg-backups
+  namespace: postgres
+spec:
+  configuration:
+    destinationPath: s3://${PG_BACKUP_BUCKET}/
+    s3Credentials:
+      inheritFromIAMRole: true
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+  retentionPolicy: "7d" # inside today's folder; old daily folders are expired by the S3 lifecycle rule
