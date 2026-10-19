@@ -27,6 +27,13 @@ module "eks" {
       most_recent    = true
       before_compute = true
     }
+    aws-ebs-csi-driver = {
+    most_recent = true
+    pod_identity_association = [{
+      role_arn        = aws_iam_role.ebs_csi_driver.arn
+      service_account = "ebs-csi-controller-sa"
+    }]
+    }
   }
 
   vpc_id                   = aws_vpc.main.id
@@ -35,6 +42,7 @@ module "eks" {
 
   eks_managed_node_groups = {
     default = {
+      subnet_ids = [aws_subnet.private[0].id]
       min_size     = 1
       max_size     = 3
       desired_size = 1

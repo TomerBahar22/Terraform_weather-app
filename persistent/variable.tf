@@ -31,3 +31,9 @@ variable "jenkins_data_size" {
   type        = number
   default     = 10
 }
+
+variable "mongo_data_size" {
+  description = "GiB for MongoDB data"
+  type        = number
+  default     = 10
+}

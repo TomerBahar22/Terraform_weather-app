@@ -9,3 +9,7 @@ output "gitlab_data_volume_id" {
 output "jenkins_data_volume_id" {
   value = aws_ebs_volume.jenkins_data.id
 }
+
+output "mongo_data_volume_id" {
+  value = aws_ebs_volume.mongo_data.id
+}

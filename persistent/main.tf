@@ -1,7 +1,4 @@
 # ECR
-
-# The repository already exists (created by the main stack before this split),
-# so adopt it instead of creating a new one.
 import {
   to = aws_ecr_repository.app
   id = var.ecr_repository_name
@@ -84,6 +81,21 @@ resource "aws_ebs_volume" "jenkins_data" {
 
   tags = {
     Name = "${var.project_name}-jenkins-data"
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_ebs_volume" "mongo_data" {
+  availability_zone = var.data_az
+  size              = var.mongo_data_size
+  type              = "gp3"
+  encrypted         = true
+
+  tags = {
+    Name = "${var.project_name}-mongo-data"
   }
 
   lifecycle {
