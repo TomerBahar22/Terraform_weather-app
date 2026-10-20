@@ -1,11 +1,14 @@
+# EKS cluster (the one registry module this project allows), its Spot node
+# group, add-ons, access entries, and who may reach the API server.
+
 module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 21.0"
 
-  name               = var.eks_cluster_name
+  name               = var.cluster_name
   kubernetes_version = var.kubernetes_version
 
-  # default. Nodes and Jenkins use the private endpoint.
+  # Public endpoint for the admin IP only. Nodes and Jenkins use the private endpoint.
   endpoint_public_access       = true
   endpoint_public_access_cidrs = ["${var.admin_ip}/32"]
   endpoint_private_access      = true
@@ -27,22 +30,24 @@ module "eks" {
       most_recent    = true
       before_compute = true
     }
+    # The add-on creates its own Pod Identity association, so the driver has
+    # credentials from its first start (see ebs_csi_pod_identity below).
     aws-ebs-csi-driver = {
       most_recent = true
       pod_identity_association = [{
-        role_arn        = aws_iam_role.ebs_csi_driver.arn
+        role_arn        = module.ebs_csi_pod_identity.role_arn
         service_account = "ebs-csi-controller-sa"
       }]
     }
   }
 
-  vpc_id                   = aws_vpc.main.id
-  subnet_ids               = aws_subnet.private[*].id
-  control_plane_subnet_ids = aws_subnet.private[*].id
+  vpc_id                   = var.vpc_id
+  subnet_ids               = var.subnet_ids
+  control_plane_subnet_ids = var.subnet_ids
 
   eks_managed_node_groups = {
     default = {
-      subnet_ids   = [aws_subnet.private[0].id]
+      subnet_ids = var.node_subnet_ids
       # 2 nodes: one node hits the pod limit (29-35 pods per .large with the VPC CNI)
       min_size     = 2
       max_size     = 3
@@ -61,14 +66,14 @@ module "eks" {
 
   access_entries = {
     jenkins_controller = {
-      principal_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.jenkins_instance_profile_name}"
+      principal_arn = var.jenkins_principal_arn
 
       policy_associations = {
         agents = {
           policy_arn = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSEditPolicy"
           access_scope = {
             type       = "namespace"
-            namespaces = ["jenkins"]
+            namespaces = [var.jenkins_namespace]
           }
         }
       }
@@ -78,4 +83,31 @@ module "eks" {
   tags = {
     Terraform = "true"
   }
+}
+
+
+# EBS CSI driver role. No association here: the add-on above creates it.
+module "ebs_csi_pod_identity" {
+  source = "../pod-identity"
+
+  name               = "${var.project_name}-ebs-csi-driver"
+  create_association = false
+  managed_policy_arns = {
+    ebs_csi = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
+  }
+}
+
+
+# Private access to the API server (443) from outside the cluster, e.g. the
+# Jenkins controller. The rule lives here because this module owns the
+# cluster security group.
+resource "aws_vpc_security_group_ingress_rule" "api_access" {
+  for_each = var.api_access
+
+  security_group_id            = module.eks.cluster_security_group_id
+  referenced_security_group_id = each.value.security_group_id
+  from_port                    = 443
+  to_port                      = 443
+  ip_protocol                  = "tcp"
+  description                  = each.value.description
 }

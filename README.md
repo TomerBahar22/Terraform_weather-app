@@ -25,49 +25,46 @@ Private subnets are `/20` because the AWS VPC CNI gives every pod a real VPC IP 
 
 ```
 terraform/
-├── main.tf              # module wiring
-├── provider.tf          # providers + S3 backend
-├── variable.tf          # root variables and defaults
-├── terraform.tfvars     # environment values (gitignored)
-├── locals.tf            # admin IP auto-detection
+├── persistent/          # stack 1: applied once, never destroyed (ECR, data volumes, Postgres backup bucket)
+├── ephemeral/           # stack 2: applied every morning, destroyed every evening
+│   ├── main.tf          # module calls and wiring only
+│   ├── data.tf          # lookups of the persistent stack's resources
+│   ├── policies.tf      # IAM permissions for the Pod Identity roles
+│   ├── policies/lbc.json  # official AWS Load Balancer Controller policy (do not edit)
+│   ├── providers.tf     # providers + S3 backend
+│   ├── variables.tf     # root variables and defaults
+│   ├── outputs.tf       # read by bringup.sh / teardown.sh: keep the names
+│   ├── locals.tf        # admin IP auto-detection
+│   ├── moved.tf         # TEMPORARY: old -> new addresses (delete after the first teardown)
+│   └── terraform.tfvars # environment values (gitignored)
+├── modules/
+│   ├── network/         # VPC, subnets per AZ, NAT, routes, S3 gateway endpoint
+│   ├── eks/             # cluster, spot node group, add-ons, access entries, API access rules
+│   ├── pod-identity/    # one IAM role bound to one ServiceAccount (used 4 times)
+│   ├── ec2-service/     # instance + SG + persistent data volume (used for GitLab and Jenkins)
+│   └── infra-alb/       # infra ALB + its SG for GitLab/Jenkins, Route 53 records
 ├── bringup.sh           # post-apply cluster setup (gitignored)
 ├── teardown.sh          # safe destroy (gitignored)
-├── output.tf
-├── persistent/          # separate stack, never destroyed: ECR + GitLab/Jenkins data volumes
-├── k8s/
-│   ├── monitoring-values.yaml  # kube-prometheus-stack values (installed by bringup.sh)
-│   └── weather-dashboard.yaml  # Grafana dashboard for the weather app
-│   └── n8n/                    # pipeline analyser agent (see below)
-│       ├── n8n.yaml                     # Deployment/Service/Ingress (envsubst by bringup.sh)
-│       ├── credentials.template.json    # credential placeholders, filled from ~/.n8n-agent.env
-│       ├── agent.env.example            # template for ~/.n8n-agent.env
-│       ├── build_pipeline_analyser.py   # generates the workflow JSON (edit this, not the JSON)
-│       └── workflows/pipeline-analyser.json
-└── modules/
-    ├── infrastructure/
-    │   ├── network.tf          # VPC, subnets, NAT, S3 gateway endpoint
-    │   ├── eks.tf              # cluster, spot node group, addons, access entries
-    │   ├── compute.tf          # GitLab EC2, Jenkins EC2, data volume attachments
-    │   ├── mount_data.sh.tpl   # boot script: mounts the data volume before the containers start
-    │   ├── sg.tf               # security groups and rules
-    │   ├── pod_identity.tf     # IAM roles + Pod Identity for build agents and LB controller
-    │   ├── lbc_iam_policy.json # official AWS Load Balancer Controller policy (do not edit)
-    │   ├── output.tf
-    │   └── variable.tf
-    └── AWS_ALB/
-        ├── alb.tf              # infra ALB for GitLab/Jenkins, Route 53 records
-        ├── output.tf
-        └── variable.tf
+└── k8s/
+    ├── monitoring-values.yaml  # kube-prometheus-stack values (installed by bringup.sh)
+    ├── weather-dashboard.yaml  # Grafana dashboard for the weather app
+    ├── postgres/               # CloudNativePG Cluster + backup config (applied by bringup.sh)
+    └── n8n/                    # pipeline analyser agent (see below)
+        ├── n8n.yaml                     # Deployment/Service/Ingress (envsubst by bringup.sh)
+        ├── credentials.template.json    # credential placeholders, filled from ~/.n8n-agent.env
+        ├── agent.env.example            # template for ~/.n8n-agent.env
+        ├── build_pipeline_analyser.py   # generates the workflow JSON (edit this, not the JSON)
+        └── workflows/pipeline-analyser.json
 ```
 
-The root module holds the providers, the backend and the variable values. Child modules declare their inputs, and the root passes the values in.
+Each stack's root holds the providers, the backend and the variable values. Modules declare their inputs and outputs and never look anything up themselves: `ephemeral/data.tf` is the only place that reads the persistent stack.
 
 ### Two stacks
 
 | Stack | State key | Lifetime | Contents |
 |---|---|---|---|
 | `persistent/` | `persistent/terraform.tfstate` | apply once, never destroy | ECR repository + lifecycle policy, GitLab data volume (20 GiB), Jenkins data volume (10 GiB) |
-| root (daily) | `infra/terraform.tfstate` | apply and destroy every day | everything else |
+| `ephemeral/` | `infra/terraform.tfstate` | apply and destroy every day | everything else |
 
 The daily stack finds the persistent resources by name (data sources), so the two stacks share no state. All persistent resources have `prevent_destroy`.
 
@@ -103,7 +100,7 @@ acm_certificate_arn = "arn:aws:acm:eu-north-1:<account-id>:certificate/..."
 ### Daily
 
 ```bash
-terraform apply
+terraform -chdir=ephemeral apply
 ./bringup.sh
 # ... work ...
 ./teardown.sh
@@ -111,7 +108,7 @@ terraform apply
 
 The first apply takes 15–20 minutes, most of it for the EKS control plane.
 
-**Admin IP:** `locals.tf` detects your current public IP. Only that IP can reach the EKS public endpoint and the GitLab and Jenkins listener rules. If you switch networks, run `terraform apply` again.
+**Admin IP:** `locals.tf` detects your current public IP. Only that IP can reach the EKS public endpoint and the GitLab and Jenkins listener rules. If you switch networks, run `terraform -chdir=ephemeral apply` again.
 
 **Cluster add-ons and apps** are not installed by Terraform. After apply, run `./bringup.sh`. It expects `weather` and `weather-deploy` to be cloned next to this repo. It:
 1. Installs the AWS Load Balancer Controller and Argo CD
@@ -137,7 +134,7 @@ The first apply takes 15–20 minutes, most of it for the EKS control plane.
 Configure `kubectl`:
 
 ```bash
-aws eks update-kubeconfig --name $(terraform output -raw cluster_name) --region eu-north-1
+aws eks update-kubeconfig --name $(terraform -chdir=ephemeral output -raw cluster_name) --region eu-north-1
 kubectl get nodes
 ```
 
@@ -168,7 +165,7 @@ Jenkins post { failure } ──▶ n8n webhook (in-cluster, X-Webhook-Secret)
 
 ### Teardown
 
-Run `./teardown.sh`. Don't run a plain `terraform destroy`: the app ALB is created by the Load Balancer Controller, not Terraform, so it must be deleted first or the VPC destroy will hang.
+Run `./teardown.sh`. Don't run a plain `terraform -chdir=ephemeral destroy`: the app ALB is created by the Load Balancer Controller, not Terraform, so it must be deleted first or the VPC destroy will hang.
 
 The script:
 1. Deletes the Argo CD apps and Ingresses
@@ -202,13 +199,13 @@ The very first time a volume is used, the script formats it and copies in the da
    docker volume inspect jenkins_jenkins_home --format '{{ .Mountpoint }}'   # on Jenkins
    docker inspect gitlab --format '{{ range .Mounts }}{{ .Source }} {{ end }}' # on GitLab
    ```
-   If they differ, set `gitlab_data_path` / `jenkins_data_path` in `modules/infrastructure/variable.tf`.
+   If they differ, set `gitlab_data_path` / `jenkins_data_path` in `ephemeral/terraform.tfvars`.
 2. Make sure the AMIs have the latest data, since this copy is what gets seeded onto the volumes.
 3. Create the persistent stack. It adopts the existing ECR repository through an `import` block; nothing is recreated:
    ```bash
    cd persistent && terraform init && terraform apply
    ```
-4. Back in the root, `terraform init` then `terraform apply`. The `removed` blocks make the daily stack forget ECR without deleting it.
+4. Then `terraform -chdir=ephemeral init` and `terraform -chdir=ephemeral apply`.
 
 After that, the daily cycle is unchanged.
 
@@ -216,24 +213,40 @@ After that, the daily cycle is unchanged.
 
 ## Terraform breakdown
 
-### infrastructure module
+Each module has the same four files: `main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`.
 
-1. **network**: VPC, 2 public and 2 private subnets, a single NAT gateway, and an S3 gateway endpoint. The endpoint is free and keeps ECR layer pulls off the NAT.
-2. **eks**: the cluster with one spot node group (1–3 nodes; several instance types so more spot capacity pools are available). Addons: vpc-cni, kube-proxy, coredns, eks-pod-identity-agent. Access entries:
-   - the IAM principal running `terraform apply` gets cluster admin
-   - the Jenkins controller role (`SSM_EKSInstanceRole`) gets Edit on the `jenkins` namespace
-3. **compute**: GitLab and Jenkins EC2 instances with fixed private IPs, IMDSv2 required and encrypted gp3 disks, each with its persistent data volume attached. ECR is read from the persistent stack (immutable tags, scan on push, lifecycle policy: untagged images expire after 1 day; the 20 most recent are kept).
-4. **sg**: security groups for the infra ALB, GitLab and Jenkins.
-   - GitLab accepts HTTP from the ALB, Jenkins and the EKS nodes.
-   - Jenkins accepts 8080 from the ALB, GitLab and the nodes, and 50000 (agent connections) from the nodes.
-   - The EKS API accepts 443 from Jenkins.
-5. **pod_identity**: IAM roles bound to service accounts through EKS Pod Identity, so no static AWS keys are needed:
-   - `jenkins/jenkins-agent` can push to the ECR repository (the service account is created by the `jenkins-bootstrap` chart)
-   - `kube-system/aws-load-balancer-controller` gets the Load Balancer Controller permissions
+### network
 
-### AWS_ALB module
+VPC with one public and one private subnet per AZ, keyed by AZ name (`aws_subnet.private["eu-north-1a"]`), a single NAT gateway in the first AZ, and an S3 gateway endpoint. The endpoint is free and keeps ECR layer pulls off the NAT. Outputs `private_subnet_ids_by_az`, so callers pick the data volumes' AZ (`data_az`) by name.
 
-1. **alb**: the infra ALB for `gitlab.<domain>` and `jenkins.<domain>`. HTTP redirects to HTTPS. Each host has a listener rule that requires both the host header and the admin source IP. Everything else gets the default fixed 404. Route 53 alias records for both hosts are created here. The hosted zone itself is only read, never managed.
+### eks
+
+The cluster (the one registry module allowed on this project) with one spot node group in `data_az` (2–3 nodes; several instance types so more spot capacity pools are available). Add-ons: vpc-cni, kube-proxy, coredns, eks-pod-identity-agent, aws-ebs-csi-driver. Access entries:
+- the IAM principal running `terraform apply` gets cluster admin
+- the Jenkins controller role (`SSM_EKSInstanceRole`) gets Edit on the `jenkins` namespace
+
+`api_access` opens the API server (443) to other security groups (the Jenkins controller). The EBS CSI role comes from `pod-identity` with `create_association = false`: the add-on creates the association itself, so the driver has credentials from its first start.
+
+### pod-identity
+
+One IAM role for one ServiceAccount through EKS Pod Identity: trust policy, inline and/or managed policies, and the association. No static AWS keys anywhere. Called four times:
+
+| Call | ServiceAccount | Permissions |
+|---|---|---|
+| `build_pod_identity` | `jenkins/jenkins-agent` (from the `jenkins-bootstrap` chart) | push to the ECR repository |
+| `lbc_pod_identity` | `kube-system/aws-load-balancer-controller` | the official LBC policy |
+| `pg_backup_pod_identity` | `postgres/weather-pg` (created by CNPG) | read/write the backup bucket |
+| `eks` → `ebs_csi_pod_identity` | `kube-system/ebs-csi-controller-sa` | `AmazonEBSCSIDriverPolicy` |
+
+### ec2-service
+
+A service on its own EC2 instance: security group (`ingress_rules` map, one rule per source), instance with a fixed private IP, IMDSv2 required, encrypted gp3 root disk, and its persistent data volume attached (`mount_data.sh.tpl`, see below). A precondition stops the apply if the data volume and the subnet are in different AZs. Called twice:
+- **gitlab** (`10.0.17.18`): HTTP from the infra ALB, Jenkins and the EKS nodes
+- **jenkins** (`10.0.19.125`): 8080 from the infra ALB, GitLab and the nodes, and 50000 (agent connections) from the nodes
+
+### infra-alb
+
+The infra ALB for `gitlab.<domain>` and `jenkins.<domain>`, with its own security group. HTTP redirects to HTTPS. Each host has a listener rule that requires both the host header and the admin source IP. Everything else gets the default fixed 404. Route 53 alias records for both hosts are created here. The hosted zone itself is only read, never managed.
 
 The weather app does **not** use this ALB. Its ALB is created by the Load Balancer Controller from the Ingress in `weather-deploy` (shared group `weather-app`), with `target-type: ip` straight to the pods.
 
