@@ -28,3 +28,8 @@ data "aws_ebs_volume" "jenkins_data" {
     values = ["${var.project_name}-jenkins-data"]
   }
 }
+
+# The hosted zone itself is never managed here; ExternalDNS writes records into it
+data "aws_route53_zone" "main" {
+  name = var.domain_name
+}
