@@ -10,7 +10,7 @@ variable "project_name" {
 }
 
 variable "data_az" {
-  description = "AZ for the data volumes. Must be the AZ of the main stack's first private subnet, where GitLab and Jenkins run."
+  description = "AZ for the data volumes. Must match data_az in ../ephemeral (GitLab, Jenkins and the node group run there)."
   type        = string
   default     = "eu-north-1a"
 }

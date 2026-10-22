@@ -1,8 +1,55 @@
-resource "aws_lb" "infra" {
+# Infra ALB for the admin tools on EC2 (GitLab, Jenkins). Only the admin IP
+# gets through (listener rule source_ip); everything else hits the 404 default.
+# The weather app does NOT use this ALB: its ALB comes from the Ingress.
+
+
+# Security group
+
+resource "aws_security_group" "this" {
+  name        = "${var.project_name}-infra-alb-sg"
+  description = "Infra ALB: admin access to GitLab and Jenkins"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Name = "${var.project_name}-infra-alb-sg"
+  }
+}
+
+# Port 80 is needed even though everything redirects to 443 -- the browser has
+# to reach the redirect before it can follow it.
+resource "aws_vpc_security_group_ingress_rule" "http" {
+  security_group_id = aws_security_group.this.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 80
+  to_port           = 80
+  ip_protocol       = "tcp"
+  description       = "Public HTTP (redirects to 443)"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "https" {
+  security_group_id = aws_security_group.this.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 443
+  to_port           = 443
+  ip_protocol       = "tcp"
+  description       = "Public HTTPS; admin hosts gated by listener source_ip"
+}
+
+resource "aws_vpc_security_group_egress_rule" "to_vpc" {
+  security_group_id = aws_security_group.this.id
+  cidr_ipv4         = var.vpc_cidr
+  ip_protocol       = "-1"
+  description       = "To targets inside the VPC"
+}
+
+
+# Load balancer
+
+resource "aws_lb" "this" {
   name               = "${var.project_name}-infra-alb"
   internal           = false
   load_balancer_type = "application"
-  security_groups    = [var.security_group_id]
+  security_groups    = [aws_security_group.this.id]
   subnets            = var.public_subnet_ids
 
   enable_deletion_protection = false
@@ -73,7 +120,7 @@ resource "aws_lb_target_group_attachment" "jenkins" {
 
 # Listeners
 resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.infra.arn
+  load_balancer_arn = aws_lb.this.arn
   port              = 80
   protocol          = "HTTP"
 
@@ -91,7 +138,7 @@ resource "aws_lb_listener" "http" {
 # The default 404 is what protects the restricted hosts: a request matching no
 # rule never reaches a backend.
 resource "aws_lb_listener" "https" {
-  load_balancer_arn = aws_lb.infra.arn
+  load_balancer_arn = aws_lb.this.arn
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
@@ -154,9 +201,8 @@ resource "aws_lb_listener_rule" "jenkins" {
   }
 }
 
-# ---------------------------------------------------------------------------
 # DNS
-# ---------------------------------------------------------------------------
+
 # The zone is read, not managed -- destroy must never touch the domain itself.
 
 data "aws_route53_zone" "main" {
@@ -169,8 +215,8 @@ resource "aws_route53_record" "gitlab" {
   type    = "A"
 
   alias {
-    name                   = aws_lb.infra.dns_name
-    zone_id                = aws_lb.infra.zone_id
+    name                   = aws_lb.this.dns_name
+    zone_id                = aws_lb.this.zone_id
     evaluate_target_health = false
   }
 }
@@ -181,8 +227,8 @@ resource "aws_route53_record" "jenkins" {
   type    = "A"
 
   alias {
-    name                   = aws_lb.infra.dns_name
-    zone_id                = aws_lb.infra.zone_id
+    name                   = aws_lb.this.dns_name
+    zone_id                = aws_lb.this.zone_id
     evaluate_target_health = false
   }
 }

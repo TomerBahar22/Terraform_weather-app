@@ -1,8 +1,4 @@
 # ECR
-import {
-  to = aws_ecr_repository.app
-  id = var.ecr_repository_name
-}
 
 resource "aws_ecr_repository" "app" {
   name = var.ecr_repository_name

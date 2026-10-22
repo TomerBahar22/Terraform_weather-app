@@ -95,3 +95,50 @@ variable "ecr_repository_name" {
   type        = string
   default     = "weather-app"
 }
+
+variable "data_az" {
+  description = "AZ of the persistent data volumes (must match data_az in ../persistent). GitLab, Jenkins and the node group run here."
+  type        = string
+  default     = "eu-north-1a"
+
+  validation {
+    condition     = contains(var.azs, var.data_az)
+    error_message = "data_az must be one of azs."
+  }
+}
+
+variable "gitlab_data_path" {
+  description = "Host directory GitLab keeps its data in (GITLAB_HOME, bind-mounted into the container)"
+  type        = string
+  default     = "/srv/gitlab"
+}
+
+variable "jenkins_data_path" {
+  description = "Host directory of the jenkins_home Docker volume (check: docker volume inspect jenkins_jenkins_home)"
+  type        = string
+  default     = "/var/lib/docker/volumes/jenkins_jenkins_home/_data"
+}
+
+variable "build_namespace" {
+  description = "Namespace where Jenkins agent pods run"
+  type        = string
+  default     = "jenkins"
+}
+
+variable "build_service_account" {
+  description = "ServiceAccount of the Jenkins agent pods (pushes to ECR)"
+  type        = string
+  default     = "jenkins-agent"
+}
+
+variable "pg_namespace" {
+  description = "Namespace of the CloudNativePG cluster"
+  type        = string
+  default     = "postgres"
+}
+
+variable "pg_cluster_name" {
+  description = "CloudNativePG Cluster name; CNPG creates a ServiceAccount with the same name"
+  type        = string
+  default     = "weather-pg"
+}
