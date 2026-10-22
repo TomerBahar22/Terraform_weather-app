@@ -177,3 +177,16 @@ module "pg_backup_pod_identity" {
     "pg-backup-s3" = data.aws_iam_policy_document.pg_backup.json
   }
 }
+
+# ExternalDNS (gitops/platform/external-dns.yaml) creates the Ingress hosts' records
+module "external_dns_pod_identity" {
+  source = "../modules/pod-identity"
+
+  name            = "${var.project_name}-external-dns"
+  cluster_name    = module.eks.cluster_name
+  namespace       = "external-dns"
+  service_account = "external-dns" # created by the ExternalDNS Helm chart
+  inline_policies = {
+    "route53-records" = data.aws_iam_policy_document.external_dns.json
+  }
+}

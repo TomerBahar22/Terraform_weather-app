@@ -11,7 +11,7 @@ metadata:
 spec:
   instances: 1
   # PostgreSQL image: the operator's default, pinned by the cnpg chart version
-  # (weather-deploy/apps/cnpg.yaml). A major upgrade must be done on purpose.
+  # (gitops/platform/cnpg.yaml). A major upgrade must be done on purpose.
 
   storage:
     storageClass: gp3

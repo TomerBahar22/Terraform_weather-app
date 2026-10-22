@@ -3,8 +3,8 @@
 Terraform-managed AWS infrastructure for the weather app: an EKS cluster for the app and Jenkins build agents, plus self-hosted GitLab and a Jenkins controller on EC2.
 
 Related repos:
-- **weather**: app source, `Jenkinsfile`, and the `jenkins-bootstrap` chart
-- **weather-deploy**: Helm charts and Argo CD applications (GitOps)
+- **weather**: app source and `Jenkinsfile`
+- **gitops**: Argo CD applications, the weather chart and per-env values (GitOps)
 
 **Region:** `eu-north-1`
 
@@ -40,15 +40,13 @@ terraform/
 ├── modules/
 │   ├── network/         # VPC, subnets per AZ, NAT, routes, S3 gateway endpoint
 │   ├── eks/             # cluster, spot node group, add-ons, access entries, API access rules
-│   ├── pod-identity/    # one IAM role bound to one ServiceAccount (used 4 times)
+│   ├── pod-identity/    # one IAM role bound to one ServiceAccount (used 5 times)
 │   ├── ec2-service/     # instance + SG + persistent data volume (used for GitLab and Jenkins)
 │   └── infra-alb/       # infra ALB + its SG for GitLab/Jenkins, Route 53 records
 ├── bringup.sh           # post-apply cluster setup (gitignored)
 ├── teardown.sh          # safe destroy (gitignored)
 └── k8s/
-    ├── monitoring-values.yaml  # kube-prometheus-stack values (installed by bringup.sh)
-    ├── weather-dashboard.yaml  # Grafana dashboard for the weather app
-    ├── postgres/               # CloudNativePG Cluster + backup config (applied by bringup.sh)
+    ├── postgres/               # the day's CloudNativePG Cluster: restore or initdb (applied by bringup.sh)
     └── n8n/                    # pipeline analyser agent (see below)
         ├── n8n.yaml                     # Deployment/Service/Ingress (envsubst by bringup.sh)
         ├── credentials.template.json    # credential placeholders, filled from ~/.n8n-agent.env
@@ -110,26 +108,27 @@ The first apply takes 15–20 minutes, most of it for the EKS control plane.
 
 **Admin IP:** `locals.tf` detects your current public IP. Only that IP can reach the EKS public endpoint and the GitLab and Jenkins listener rules. If you switch networks, run `terraform -chdir=ephemeral apply` again.
 
-**Cluster add-ons and apps** are not installed by Terraform. After apply, run `./bringup.sh`. It expects `weather` and `weather-deploy` to be cloned next to this repo. It:
-1. Installs the AWS Load Balancer Controller and Argo CD
-2. Registers the `weather-deploy` repo in Argo CD
-3. Creates the Jenkins namespace, service accounts and the app secrets
-4. Installs monitoring: Prometheus + Grafana (see below)
+**Cluster add-ons and apps** are not installed by Terraform, and mostly not by scripts either: they come from the **gitops** repo through Argo CD (Load Balancer Controller, ExternalDNS, monitoring, cert-manager, the CloudNativePG and MongoDB operators, Redis, MongoDB, Jenkins RBAC, the weather app). After apply, run `./bringup.sh`. It expects `gitops` to be cloned next to this repo, and installs only what git can't hold:
+1. Installs Argo CD
+2. Registers the `gitops` repo in Argo CD
+3. Creates the secrets (app, MongoDB, Postgres, Grafana admin)
+4. Applies the Argo CD root app, which deploys everything else
 5. Installs n8n with the pipeline analyser agent, if `~/.n8n-agent.env` is filled in (see below)
-6. Applies the Argo CD root app
-7. Points the stage, prod, Grafana and n8n DNS records at the app ALB
+6. Waits for the app ALB (ExternalDNS points the hosts at it)
+7. Creates the day's Postgres Cluster (restore from S3, or a fresh database on the first day)
 
 ### Monitoring
 
-`bringup.sh` installs **kube-prometheus-stack** (pinned chart version) into the `monitoring` namespace, with `k8s/monitoring-values.yaml`:
+Argo CD installs **kube-prometheus-stack** (pinned chart version) into the `monitoring` namespace (`gitops/platform/monitoring.yaml`, values in `gitops/platform/values/monitoring.yaml`):
 
 - Prometheus (1 day retention, in-pod storage, so it starts empty every day), Grafana, node-exporter, kube-state-metrics. Alertmanager and the default alert rules are off.
 - Prometheus scrapes every `ServiceMonitor` in the cluster. The weather chart ships one per environment, scraping the app's metrics port (9200, not routed by the Ingress).
-- Grafana: `https://grafana.<domain>`, on the shared app ALB, **only reachable from the admin IP**. User `admin`; the password is generated once per cluster:
+- Grafana: **no Ingress**, reached through a port-forward on `http://localhost:3000`. User `admin`; the password is generated once per cluster by `bringup.sh`:
   ```bash
+  kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
   kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d; echo
   ```
-- Dashboards: the built-in **Kubernetes / Compute Resources / Namespace (Pods)** for pod CPU/memory per environment, and **Weather App** (`k8s/weather-dashboard.yaml`): requests and latency per route, WeatherAPI calls by result and latency, pod CPU/memory/restarts, for stage or prod.
+- Dashboards: the built-in **Kubernetes / Compute Resources / Namespace (Pods)** for pod CPU/memory per environment, and **Weather App** (`gitops/platform/manifests/monitoring/weather-dashboard.yaml`): requests and latency per route, WeatherAPI calls by result and latency, pod CPU/memory/restarts, for stage or prod.
 
 Configure `kubectl`:
 
@@ -168,10 +167,10 @@ Jenkins post { failure } ──▶ n8n webhook (in-cluster, X-Webhook-Secret)
 Run `./teardown.sh`. Don't run a plain `terraform -chdir=ephemeral destroy`: the app ALB is created by the Load Balancer Controller, not Terraform, so it must be deleted first or the VPC destroy will hang.
 
 The script:
-1. Deletes the Argo CD apps and Ingresses
+1. Takes a final Postgres backup, deletes the Argo CD Applications (the controllers keep running), then the Ingresses and the MongoDB resource while the LB Controller, ExternalDNS and the MongoDB operator are still alive
 2. Waits for the app ALB to be removed
 3. Cleans up any leftover `k8s-*` ALBs, target groups and security groups
-4. Removes the `stage`, `weather`, `grafana` and `n8n` DNS records that `bringup.sh` created
+4. Waits for ExternalDNS to remove the `stage`, `weather` and `n8n` records, and deletes any left over (A and TXT)
 5. Runs `terraform destroy` and exits with an error if it fails
 6. Checks that the state is empty, no `k8s-*` ALBs are left, and the data volumes are detached
 
@@ -229,13 +228,14 @@ The cluster (the one registry module allowed on this project) with one spot node
 
 ### pod-identity
 
-One IAM role for one ServiceAccount through EKS Pod Identity: trust policy, inline and/or managed policies, and the association. No static AWS keys anywhere. Called four times:
+One IAM role for one ServiceAccount through EKS Pod Identity: trust policy, inline and/or managed policies, and the association. No static AWS keys anywhere. Called five times:
 
 | Call | ServiceAccount | Permissions |
 |---|---|---|
-| `build_pod_identity` | `jenkins/jenkins-agent` (from the `jenkins-bootstrap` chart) | push to the ECR repository |
+| `build_pod_identity` | `jenkins/jenkins-agent` (`gitops/platform/manifests/jenkins`) | push to the ECR repository |
 | `lbc_pod_identity` | `kube-system/aws-load-balancer-controller` | the official LBC policy |
 | `pg_backup_pod_identity` | `postgres/weather-pg` (created by CNPG) | read/write the backup bucket |
+| `external_dns_pod_identity` | `external-dns/external-dns` (ExternalDNS chart) | change records in the hosted zone |
 | `eks` → `ebs_csi_pod_identity` | `kube-system/ebs-csi-controller-sa` | `AmazonEBSCSIDriverPolicy` |
 
 ### ec2-service
@@ -248,7 +248,7 @@ A service on its own EC2 instance: security group (`ingress_rules` map, one rule
 
 The infra ALB for `gitlab.<domain>` and `jenkins.<domain>`, with its own security group. HTTP redirects to HTTPS. Each host has a listener rule that requires both the host header and the admin source IP. Everything else gets the default fixed 404. Route 53 alias records for both hosts are created here. The hosted zone itself is only read, never managed.
 
-The weather app does **not** use this ALB. Its ALB is created by the Load Balancer Controller from the Ingress in `weather-deploy` (shared group `weather-app`), with `target-type: ip` straight to the pods.
+The weather app does **not** use this ALB. Its ALB is created by the Load Balancer Controller from the Ingress in `gitops/charts/weather` (shared group `weather-app`), with `target-type: ip` straight to the pods.
 
 GitLab and Jenkins run **outside** the cluster on EC2, so they don't depend on the cluster they build and deploy to.
 
@@ -269,8 +269,8 @@ GitLab hosts the code. A push triggers a Jenkins Multibranch Pipeline through a 
 | Branch | Pipeline | Result |
 |---|---|---|
 | `main` | lint → build & push `weather-app:<VERSION>` | image in ECR |
-| `stage` | check the image exists → set the tag in `weather-deploy/stage/values.yaml` | Argo CD auto-syncs `weather-stage` |
-| `production` | check the image exists → set the tag in `weather-deploy/prod/values.yaml` | sync `weather-product` manually in Argo CD |
+| `stage` | check the image exists → set the tag in `gitops/envs/stage/values.yaml` | Argo CD auto-syncs `weather-stage` |
+| `production` | check the image exists → set the tag in `gitops/envs/prod/values.yaml` | sync `weather-product` manually in Argo CD |
 
 | Environment | Namespace | Host | Access |
 |---|---|---|---|

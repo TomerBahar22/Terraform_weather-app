@@ -53,3 +53,26 @@ data "aws_iam_policy_document" "pg_backup" {
     resources = ["${data.aws_s3_bucket.pg_backups.arn}/*"]
   }
 }
+
+
+# ExternalDNS: change records in this hosted zone only; listing is account-wide
+# (the Route 53 List* calls cannot be scoped to one zone)
+data "aws_iam_policy_document" "external_dns" {
+  statement {
+    sid       = "ChangeRecords"
+    effect    = "Allow"
+    actions   = ["route53:ChangeResourceRecordSets"]
+    resources = [data.aws_route53_zone.main.arn]
+  }
+
+  statement {
+    sid    = "ListZonesAndRecords"
+    effect = "Allow"
+    actions = [
+      "route53:ListHostedZones",
+      "route53:ListResourceRecordSets",
+      "route53:ListTagsForResources"
+    ]
+    resources = ["*"]
+  }
+}
