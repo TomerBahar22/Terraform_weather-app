@@ -1,14 +1,14 @@
 resource "aws_wafv2_web_acl" "this" {
   name        = var.name
   description = "WAF for 2 albs"
-  scope       = "REGIONAL" 
+  scope       = "REGIONAL"
 
   default_action {
     allow {}
   }
 
-    #block for AWSManagedRulesAmazonIpReputationList which are is a list of known bad IP addresses .
-    rule {
+  #block for AWSManagedRulesAmazonIpReputationList which are is a list of known bad IP addresses .
+  rule {
     name     = "ip-reputation"
     priority = 10
     override_action {
@@ -42,7 +42,7 @@ resource "aws_wafv2_web_acl" "this" {
         scope_down_statement {
           or_statement {
             dynamic "statement" {
-              for_each = var.app_hosts   # ["weather.tomerbahar.click", "stage.tomerbahar.click"]
+              for_each = var.app_hosts # ["weather.tomerbahar.click", "stage.tomerbahar.click"]
               content {
                 byte_match_statement {
                   search_string         = statement.value

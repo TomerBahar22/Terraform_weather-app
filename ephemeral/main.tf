@@ -145,7 +145,7 @@ module "build_pod_identity" { # pod identity for the Jenkins agent
   name            = "${var.project_name}-build"
   cluster_name    = module.eks.cluster_name
   namespace       = var.build_namespace
-  service_account = var.build_service_account 
+  service_account = var.build_service_account
   inline_policies = {
     "ecr-push" = data.aws_iam_policy_document.ecr_push.json
   }
