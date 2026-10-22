@@ -158,8 +158,11 @@ module "lbc_pod_identity" { # pod identity for the AWS Load Balancer Controller 
   cluster_name    = module.eks.cluster_name
   namespace       = "kube-system"
   service_account = "aws-load-balancer-controller" # created by the LBC Helm chart
-  managed_policy_arns = {
+    managed_policy_arns = {
     lbc = aws_iam_policy.lbc.arn
+  }
+  inline_policies = {
+    "waf-lookup" = data.aws_iam_policy_document.lbc_waf_lookup.json
   }
 }
 

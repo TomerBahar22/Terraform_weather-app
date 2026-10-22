@@ -44,7 +44,19 @@ module "eks" {
   vpc_id                   = var.vpc_id
   subnet_ids               = var.subnet_ids
   control_plane_subnet_ids = var.subnet_ids
-
+  
+  # Istio: API server → istiod admission webhook (sidecar injection/validation)
+  node_security_group_additional_rules = {
+    istio_webhook = {
+      description                   = "Control plane to istiod webhook"
+      protocol                      = "tcp"
+      from_port                     = 15017
+      to_port                       = 15017
+      type                          = "ingress"
+      source_cluster_security_group = true
+    }
+  }
+  
   eks_managed_node_groups = {
     default = {
       subnet_ids = var.node_subnet_ids
