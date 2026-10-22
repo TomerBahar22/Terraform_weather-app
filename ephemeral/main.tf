@@ -178,7 +178,7 @@ module "pg_backup_pod_identity" {
   }
 }
 
-# ExternalDNS (gitops/platform/external-dns.yaml) creates the Ingress hosts' records
+# ExternalDNS (gitops/apps/external-dns.yaml) creates the Ingress hosts' records
 module "external_dns_pod_identity" {
   source = "../modules/pod-identity"
 

@@ -119,7 +119,7 @@ The first apply takes 15–20 minutes, most of it for the EKS control plane.
 
 ### Monitoring
 
-Argo CD installs **kube-prometheus-stack** (pinned chart version) into the `monitoring` namespace (`gitops/platform/monitoring.yaml`, values in `gitops/platform/values/monitoring.yaml`):
+Argo CD installs **kube-prometheus-stack** (pinned chart version) into the `monitoring` namespace (`gitops/apps/monitoring.yaml`, values in `gitops/values/monitoring.yaml`):
 
 - Prometheus (1 day retention, in-pod storage, so it starts empty every day), Grafana, node-exporter, kube-state-metrics. Alertmanager and the default alert rules are off.
 - Prometheus scrapes every `ServiceMonitor` in the cluster. The weather chart ships one per environment, scraping the app's metrics port (9200, not routed by the Ingress).
@@ -128,7 +128,7 @@ Argo CD installs **kube-prometheus-stack** (pinned chart version) into the `moni
   kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
   kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d; echo
   ```
-- Dashboards: the built-in **Kubernetes / Compute Resources / Namespace (Pods)** for pod CPU/memory per environment, and **Weather App** (`gitops/platform/manifests/monitoring/weather-dashboard.yaml`): requests and latency per route, WeatherAPI calls by result and latency, pod CPU/memory/restarts, for stage or prod.
+- Dashboards: the built-in **Kubernetes / Compute Resources / Namespace (Pods)** for pod CPU/memory per environment, and **Weather App** (`gitops/manifests/monitoring-dashboards/weather-dashboard.yaml`): requests and latency per route, WeatherAPI calls by result and latency, pod CPU/memory/restarts, for stage or prod.
 
 Configure `kubectl`:
 
@@ -232,7 +232,7 @@ One IAM role for one ServiceAccount through EKS Pod Identity: trust policy, inli
 
 | Call | ServiceAccount | Permissions |
 |---|---|---|
-| `build_pod_identity` | `jenkins/jenkins-agent` (`gitops/platform/manifests/jenkins`) | push to the ECR repository |
+| `build_pod_identity` | `jenkins/jenkins-agent` (`gitops/manifests/jenkins`) | push to the ECR repository |
 | `lbc_pod_identity` | `kube-system/aws-load-balancer-controller` | the official LBC policy |
 | `pg_backup_pod_identity` | `postgres/weather-pg` (created by CNPG) | read/write the backup bucket |
 | `external_dns_pod_identity` | `external-dns/external-dns` (ExternalDNS chart) | change records in the hosted zone |
