@@ -1,6 +1,4 @@
-# Daily stack: applied every morning, destroyed every evening (teardown.sh).
-# Long-lived resources come from ../persistent through data.tf.
-
+# VPC tw
 module "network" {
   source = "../modules/network"
 
@@ -12,6 +10,7 @@ module "network" {
   private_subnets = var.private_subnets
 }
 
+# EKS cluster and its node group. The cluster is private, with no public endpoint.
 module "eks" {
   source = "../modules/eks"
 
@@ -96,8 +95,7 @@ module "jenkins" {
   data_path      = var.jenkins_data_path
 
   # Agent pods talk to the controller over two ports: 8080 for the initial
-  # handshake and artifact upload, 50000 for the JNLP channel. Missing either
-  # makes builds hang in the queue with no error.
+  # handshake and artifact upload, 50000 for the JNLP channel
   ingress_rules = {
     alb = {
       port                     = 8080
@@ -123,6 +121,7 @@ module "jenkins" {
   egress_description = "Plugin downloads and AWS API via NAT"
 }
 
+# ALB for gitlab and jenkins
 module "infra_alb" {
   source = "../modules/infra-alb"
 
@@ -140,19 +139,19 @@ module "infra_alb" {
 
 # AWS access for pods (EKS Pod Identity). Policies: policies.tf
 
-module "build_pod_identity" {
+module "build_pod_identity" { # pod identity for the Jenkins agent 
   source = "../modules/pod-identity"
 
   name            = "${var.project_name}-build"
   cluster_name    = module.eks.cluster_name
   namespace       = var.build_namespace
-  service_account = var.build_service_account # created by the jenkins-bootstrap chart
+  service_account = var.build_service_account 
   inline_policies = {
     "ecr-push" = data.aws_iam_policy_document.ecr_push.json
   }
 }
 
-module "lbc_pod_identity" {
+module "lbc_pod_identity" { # pod identity for the AWS Load Balancer Controller (LBC)
   source = "../modules/pod-identity"
 
   name            = "${var.project_name}-lbc"
@@ -189,4 +188,11 @@ module "external_dns_pod_identity" {
   inline_policies = {
     "route53-records" = data.aws_iam_policy_document.external_dns.json
   }
+}
+
+module "waf" { # WAF protects the two ALBs
+  source    = "../modules/waf"
+  name      = "${var.project_name}-waf"
+  app_hosts = ["weather.${var.domain_name}", "stage.${var.domain_name}"]
+  alb_arn   = module.infra_alb.alb_arn
 }
