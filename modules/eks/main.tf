@@ -18,6 +18,10 @@ module "eks" {
     vpc-cni = {
       most_recent    = true
       before_compute = true
+      # add network policy support to the CNI plugin
+      configuration_values = jsonencode({
+        enableNetworkPolicy = "true"
+      })
     }
     kube-proxy = {
       most_recent    = true
