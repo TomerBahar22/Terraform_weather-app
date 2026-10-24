@@ -199,3 +199,16 @@ module "waf" { # WAF protects the two ALBs
   app_hosts = ["weather.${var.domain_name}", "stage.${var.domain_name}"]
   alb_arn   = module.infra_alb.alb_arn
 }
+
+# Jenkins Terraform CI pods: plan only (read-only)
+module "terraform_plan_pod_identity" {
+  source = "../modules/pod-identity"
+
+  name            = "${var.project_name}-terraform-plan"
+  cluster_name    = module.eks.cluster_name
+  namespace       = var.build_namespace
+  service_account = "jenkins-terraform" # gitops/manifests/jenkins
+  managed_policy_arns = {
+    readonly = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+  }
+}

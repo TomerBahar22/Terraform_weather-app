@@ -142,3 +142,9 @@ variable "pg_cluster_name" {
   type        = string
   default     = "weather-pg"
 }
+
+variable "admin_ip" {
+  description = "Admin IP for the EKS endpoint and ALB rules. Empty = auto-detect (laptop). Jenkins passes the currently deployed one."
+  type        = string
+  default     = ""
+}

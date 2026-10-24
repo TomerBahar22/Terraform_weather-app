@@ -1,0 +1,127 @@
+// Terraform CI: fmt, validate, tflint, trivy, then plan both stacks.
+// Plans are saved as build artifacts and applied by hand from the laptop.
+def podYaml = '''
+apiVersion: v1
+kind: Pod
+metadata:
+  labels:
+    jenkins: agent-terraform
+spec:
+  serviceAccountName: jenkins-terraform
+  containers:
+    - name: jnlp
+      image: jenkins/inbound-agent:3391.va_37fa_a_305d6d-3-jdk21
+      resources:
+        requests:
+          cpu: "200m"
+          memory: "256Mi"
+    - name: terraform
+      image: hashicorp/terraform:1.13.4      # MUST equal your laptop's `terraform version`
+      command: ["sleep"]
+      args: ["infinity"]
+    - name: tflint
+      image: ghcr.io/terraform-linters/tflint:v0.59.1
+      command: ["sleep"]
+      args: ["infinity"]
+    - name: trivy
+      image: aquasec/trivy:0.67.2
+      command: ["sleep"]
+      args: ["infinity"]
+'''
+
+pipeline {
+  agent {
+    kubernetes {
+      defaultContainer 'terraform'
+      yaml podYaml
+    }
+  }
+
+  options {
+    timeout(time: 30, unit: 'MINUTES') // kill the build if it gets stuck
+    buildDiscarder(logRotator(numToKeepStr: '20')) // keep only the last 20 builds
+    disableConcurrentBuilds() // never run two builds of this job at once
+  }
+
+  environment {
+    TF_IN_AUTOMATION    = 'true' // automation mode: no "next steps" hints
+    TF_INPUT            = '0' // never prompt for input
+    TF_PLUGIN_CACHE_DIR = "${WORKSPACE}/.tf-plugin-cache" // download each provider once per build
+  }
+
+  stages {
+    // fail if any .tf file is not formatted (shows the diff; changes nothing)
+    stage('fmt') {
+      steps {
+        sh 'terraform fmt -check -recursive -diff'
+      }
+    }
+
+    // validate both stacks (and every module they call) without touching the S3 state
+    stage('validate') {
+      steps {
+        sh '''
+          set -eu
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          for d in persistent ephemeral; do
+            terraform -chdir=$d init -backend=false >/dev/null
+            terraform -chdir=$d validate
+          done
+        '''
+      }
+    }
+
+    // download the tflint AWS plugin, then lint every folder with .tf files
+    stage('tflint') {
+      steps {
+        container('tflint') {
+          sh '''
+            set -eu
+            tflint --init --config "$PWD/terraform_as_a_job/.tflint.hcl"
+            tflint --recursive --config "$PWD/terraform_as_a_job/.tflint.hcl"
+          '''
+        }
+      }
+    }
+
+    // security scan of all Terraform code (skips k8s/ YAML); fail on HIGH or CRITICAL
+    stage('trivy') {
+      steps {
+        container('trivy') {
+          sh 'trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs k8s .'
+        }
+      }
+    }
+
+    // plan both stacks against the real state; save the plan files + readable versions
+    stage('plan') {
+      steps {
+        withCredentials([file(credentialsId: 'ephemeral-tfvars', variable: 'TFVARS')]) {
+          sh '''
+            set -eu
+            cp "$TFVARS" ephemeral/terraform.tfvars
+            for d in persistent ephemeral; do
+              terraform -chdir=$d init >/dev/null
+            done
+            # keep today's admin IP (from Jenkins, auto-detect would return the NAT IP)
+            export TF_VAR_admin_ip="$(terraform -chdir=ephemeral output -raw detected_admin_ip)"
+            for d in persistent ephemeral; do
+              terraform -chdir=$d plan -lock=false -out=$d.tfplan
+              # full plan as plain text (same as the console output, without color codes)
+              terraform -chdir=$d show -no-color $d.tfplan > $d-plan.txt
+              # short version: one line per resource + the totals
+              grep -E '^  # |^Plan:|^No changes' $d-plan.txt > $d-changes.txt || true
+            done
+          '''
+        }
+        archiveArtifacts artifacts: '*/*.tfplan, *-plan.txt, *-changes.txt'
+      }
+    }
+  }
+
+  post {
+    always {
+      sh 'rm -f ephemeral/terraform.tfvars'
+    }
+  }
+}
