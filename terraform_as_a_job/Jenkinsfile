@@ -53,7 +53,10 @@ pipeline {
     // fail if any .tf file is not formatted (shows the diff; changes nothing)
     stage('fmt') {
       steps {
-        sh 'terraform fmt -check -recursive -diff'
+        sh '''
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"   # TF_PLUGIN_CACHE_DIR must exist before any terraform command
+          terraform fmt -check -recursive -diff
+        '''
       }
     }
 
@@ -62,7 +65,6 @@ pipeline {
       steps {
         sh '''
           set -eu
-          mkdir -p "$TF_PLUGIN_CACHE_DIR"
           for d in persistent ephemeral; do
             terraform -chdir=$d init -backend=false >/dev/null
             terraform -chdir=$d validate
@@ -119,9 +121,19 @@ pipeline {
     }
   }
 
+  // Slack (Slack Notification plugin, credential slack-token, default channel set in Manage Jenkins > System)
   post {
-    always {
-      sh 'rm -f ephemeral/terraform.tfvars'
+    failure {
+      slackSend color: 'danger',
+        message: " *terraform* CI failed (${env.BRANCH_NAME}) — ${env.BUILD_URL}console"
+    }
+    fixed {
+      slackSend color: 'good',
+        message: " *terraform* CI is back to normal (${env.BRANCH_NAME}) — ${env.BUILD_URL}"
+    }
+    success {
+      slackSend color: 'good',
+        message: " *terraform* plan ready (${env.BRANCH_NAME}) — ${env.BUILD_URL}artifact/"
     }
   }
 }
