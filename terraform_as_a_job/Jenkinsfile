@@ -16,7 +16,7 @@ spec:
           cpu: "200m"
           memory: "256Mi"
     - name: terraform
-      image: hashicorp/terraform:1.13.4      # MUST equal your laptop's `terraform version`
+      image: hashicorp/terraform:1.16.1      # MUST equal your laptop's `terraform version`
       command: ["sleep"]
       args: ["infinity"]
     - name: tflint
