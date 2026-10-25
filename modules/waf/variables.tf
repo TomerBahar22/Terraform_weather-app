@@ -9,7 +9,7 @@ variable "alb_arn" {
 }
 
 variable "app_hosts" {
-  description = "Public app hosts the Common rule set inspects (GitLab/Jenkins/n8n are excluded)"
+  description = "Public app hosts the Common rule set inspects (GitLab/Jenkins are excluded)"
   type        = list(string)
 
   validation { #checks that [stage.tomerbahar.click] and [weather.tomerbahar.click] are in the list

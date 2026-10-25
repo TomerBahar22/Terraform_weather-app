@@ -46,13 +46,7 @@ terraform/
 ├── bringup.sh           # post-apply cluster setup (gitignored)
 ├── teardown.sh          # safe destroy (gitignored)
 └── k8s/
-    ├── postgres/               # the day's CloudNativePG Cluster: restore or initdb (applied by bringup.sh)
-    └── n8n/                    # pipeline analyser agent (see below)
-        ├── n8n.yaml                     # Deployment/Service/Ingress (envsubst by bringup.sh)
-        ├── credentials.template.json    # credential placeholders, filled from ~/.n8n-agent.env
-        ├── agent.env.example            # template for ~/.n8n-agent.env
-        ├── build_pipeline_analyser.py   # generates the workflow JSON (edit this, not the JSON)
-        └── workflows/pipeline-analyser.json
+    └── postgres/               # the day's CloudNativePG Cluster: restore or initdb (applied by bringup.sh)
 ```
 
 Each stack's root holds the providers, the backend and the variable values. Modules declare their inputs and outputs and never look anything up themselves: `ephemeral/data.tf` is the only place that reads the persistent stack.
@@ -113,9 +107,8 @@ The first apply takes 15–20 minutes, most of it for the EKS control plane.
 2. Registers the `gitops` repo in Argo CD
 3. Creates the secrets (app, MongoDB, Postgres, Grafana admin)
 4. Applies the Argo CD root app, which deploys everything else
-5. Installs n8n with the pipeline analyser agent, if `~/.n8n-agent.env` is filled in (see below)
-6. Waits for the app ALB (ExternalDNS points the hosts at it)
-7. Creates the day's Postgres Cluster (restore from S3, or a fresh database on the first day)
+5. Waits for the app ALB (ExternalDNS points the hosts at it)
+6. Creates the day's Postgres Cluster (restore from S3, or a fresh database on the first day)
 
 ### Monitoring
 
@@ -143,25 +136,6 @@ Shell access to GitLab and Jenkins (no SSH keys, no bastion, no open ports):
 aws ssm start-session --target <instance-id>
 ```
 
-### Pipeline analyser agent (n8n)
-
-When a Jenkins build fails, the agent analyses the log, finds the root cause, opens a fix **merge request** in GitLab (never merges) and emails a report.
-
-```
-Jenkins post { failure } ──▶ n8n webhook (in-cluster, X-Webhook-Secret)
-  ──▶ build log from Jenkins (10.0.19.125:8080) ──▶ failing stage + error lines
-  ──▶ repo files at the failing commit from GitLab (10.0.17.18)
-  ──▶ Gemini (JSON: category, root cause, evidence, fixable, changes)
-  ──▶ guardrails ──▶ fixable? branch ai-fix/<branch>-<build> + commit + MR into the failing branch
-  ──▶ email (Gmail SMTP): root cause, evidence, suggested fix, MR link
-```
-
-- **Never merges:** the GitLab token is a **Developer** project access token on `weather`; protected branches only allow Maintainers to merge or push.
-- **Guardrails:** an MR is opened only for `code`/`config` failures with medium/high confidence, in `weather`, changing at most 3 files that the model was shown (no new files, no secrets/`.env`). Everything else (infra, flaky, unknown, refused changes) gets the email only. `ai-fix/*` branches are never analysed, so a bad fix can't loop.
-- **Rebuilt daily from git:** n8n's database lives in the pod. At start, an init container imports the credentials (built by `bringup.sh` from `~/.n8n-agent.env`) and `workflows/*.json`, and publishes them. **Changes made in the n8n UI are lost** at the next restart: make them in `build_pipeline_analyser.py`, run it, commit the JSON, re-run `bringup.sh`.
-- **Setup:** copy `k8s/n8n/agent.env.example` to `~/.n8n-agent.env` (`chmod 600`) and fill it in; add the same webhook secret in Jenkins as a Secret text credential with ID `n8n-webhook-secret`. Without the file, `bringup.sh` skips n8n.
-- **UI:** `https://n8n.<domain>` (admin IP only), login = `N8N_OWNER_EMAIL` / `N8N_OWNER_PASSWORD` from `~/.n8n-agent.env`. Executions show each run step by step.
-
 ### Teardown
 
 Run `./teardown.sh`. Don't run a plain `terraform -chdir=ephemeral destroy`: the app ALB is created by the Load Balancer Controller, not Terraform, so it must be deleted first or the VPC destroy will hang.
@@ -170,7 +144,7 @@ The script:
 1. Takes a final Postgres backup, deletes the Argo CD Applications (the controllers keep running), then the Ingresses and the MongoDB resource while the LB Controller, ExternalDNS and the MongoDB operator are still alive
 2. Waits for the app ALB to be removed
 3. Cleans up any leftover `k8s-*` ALBs, target groups and security groups
-4. Waits for ExternalDNS to remove the `stage`, `weather` and `n8n` records, and deletes any left over (A and TXT)
+4. Waits for ExternalDNS to remove the `stage` and `weather` records, and deletes any left over (A and TXT)
 5. Runs `terraform destroy` and exits with an error if it fails
 6. Checks that the state is empty, no `k8s-*` ALBs are left, and the data volumes are detached
 
