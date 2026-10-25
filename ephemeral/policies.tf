@@ -96,3 +96,19 @@ data "aws_iam_policy_document" "cosign_sign" {
     resources = [data.aws_kms_alias.cosign.target_key_arn] # the key ARN
   }
 }
+
+# Kyverno admission controller: read image signatures (cosign .sig tags) from ECR
+data "aws_iam_policy_document" "kyverno_ecr_read" {
+  statement {
+    sid       = "EcrAuth"
+    effect    = "Allow"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "EcrRead"
+    effect    = "Allow"
+    actions   = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:DescribeImages"]
+    resources = [data.aws_ecr_repository.app.arn]
+  }
+}
