@@ -148,3 +148,8 @@ variable "admin_ip" {
   type        = string
   default     = ""
 }
+
+variable "admin_principal_arn" {
+  description = "IAM principal granted EKS cluster admin"
+  type        = string
+}

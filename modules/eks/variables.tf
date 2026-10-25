@@ -57,3 +57,8 @@ variable "api_access" {
   }))
   default = {}
 }
+
+variable "admin_principal_arn" {
+  description = "IAM principal granted EKS cluster admin"
+  type        = string
+}
