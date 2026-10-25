@@ -45,6 +45,7 @@ resource "aws_vpc_security_group_egress_rule" "to_vpc" {
 
 # Load balancer
 
+#trivy:ignore:AVD-AWS-0053 public by design: admin hosts gated by listener source_ip, everything else gets the 404 default
 resource "aws_lb" "this" {
   name               = "${var.project_name}-infra-alb"
   internal           = false
@@ -53,6 +54,7 @@ resource "aws_lb" "this" {
   subnets            = var.public_subnet_ids
 
   enable_deletion_protection = false
+  drop_invalid_header_fields = true # strip malformed headers before they reach GitLab/Jenkins
 
   tags = {
     Name = "${var.project_name}-infra-alb"

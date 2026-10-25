@@ -31,6 +31,7 @@ resource "aws_vpc_security_group_ingress_rule" "this" {
   description                  = each.value.description
 }
 
+#trivy:ignore:AVD-AWS-0104 GitLab/Jenkins need outbound internet (packages, plugins, AWS APIs) via the NAT
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.this.id
   cidr_ipv4         = "0.0.0.0/0"

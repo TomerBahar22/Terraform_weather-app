@@ -126,6 +126,7 @@ resource "aws_s3_bucket_public_access_block" "pg_backups" {
   restrict_public_buckets = true
 }
 
+#trivy:ignore:AVD-AWS-0132 SSE-S3 on purpose: free, no KMS key or request cost for the daily backups
 resource "aws_s3_bucket_server_side_encryption_configuration" "pg_backups" {
   bucket = aws_s3_bucket.pg_backups.id
 

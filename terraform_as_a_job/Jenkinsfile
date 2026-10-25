@@ -90,7 +90,7 @@ pipeline {
     stage('trivy') {
       steps {
         container('trivy') {
-          sh 'trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs k8s .'
+          sh 'trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs k8s --skip-dirs "**/.terraform" --tf-exclude-downloaded-modules --skip-version-check .'
         }
       }
     }
