@@ -93,6 +93,6 @@ data "aws_iam_policy_document" "cosign_sign" {
     sid       = "CosignKms"
     effect    = "Allow"
     actions   = ["kms:Sign", "kms:GetPublicKey", "kms:DescribeKey"]
-    resources = [data.aws_kms_alias.cosign.target_key_arn]   # the key ARN
+    resources = [data.aws_kms_alias.cosign.target_key_arn] # the key ARN
   }
 }

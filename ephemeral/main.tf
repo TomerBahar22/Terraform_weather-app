@@ -147,7 +147,7 @@ module "build_pod_identity" { # pod identity for the Jenkins agent
   namespace       = var.build_namespace
   service_account = var.build_service_account
   inline_policies = {
-    "ecr-push" = data.aws_iam_policy_document.ecr_push.json
+    "ecr-push"    = data.aws_iam_policy_document.ecr_push.json
     "cosign-sign" = data.aws_iam_policy_document.cosign_sign.json
   }
 }
@@ -159,7 +159,7 @@ module "lbc_pod_identity" { # pod identity for the AWS Load Balancer Controller 
   cluster_name    = module.eks.cluster_name
   namespace       = "kube-system"
   service_account = "aws-load-balancer-controller" # created by the LBC Helm chart
-    managed_policy_arns = {
+  managed_policy_arns = {
     lbc = aws_iam_policy.lbc.arn
   }
   inline_policies = {
