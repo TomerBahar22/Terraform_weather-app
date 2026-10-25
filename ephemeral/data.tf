@@ -33,3 +33,8 @@ data "aws_ebs_volume" "jenkins_data" {
 data "aws_route53_zone" "main" {
   name = var.domain_name
 }
+
+# KMS key for signing container images with cosign.
+data "aws_kms_alias" "cosign" {
+  name = "alias/${var.project_name}-cosign"
+}

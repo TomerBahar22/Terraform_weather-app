@@ -86,3 +86,13 @@ data "aws_iam_policy_document" "lbc_waf_lookup" {
     resources = ["*"] # List* calls can't be scoped to one ACL
   }
 }
+
+# Jenkins agent pods: sign images with the cosign KMS key 
+data "aws_iam_policy_document" "cosign_sign" {
+  statement {
+    sid       = "CosignKms"
+    effect    = "Allow"
+    actions   = ["kms:Sign", "kms:GetPublicKey", "kms:DescribeKey"]
+    resources = [data.aws_kms_alias.cosign.target_key_arn]   # the key ARN
+  }
+}

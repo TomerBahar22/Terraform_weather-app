@@ -17,3 +17,6 @@ output "mongo_data_volume_id" {
 output "pg_backup_bucket" {
   value = aws_s3_bucket.pg_backups.bucket
 }
+output "cosign_kms_alias" {
+  value = aws_kms_alias.cosign.name
+}

@@ -148,6 +148,7 @@ module "build_pod_identity" { # pod identity for the Jenkins agent
   service_account = var.build_service_account
   inline_policies = {
     "ecr-push" = data.aws_iam_policy_document.ecr_push.json
+    "cosign-sign" = data.aws_iam_policy_document.cosign_sign.json
   }
 }
 

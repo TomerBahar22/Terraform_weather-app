@@ -156,3 +156,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "pg_backups" {
     }
   }
 }
+
+# Cosign image signing key (KMS). The private key never leaves KMS.
+resource "aws_kms_key" "cosign" {
+  description              = "${var.project_name} cosign image signing"
+  key_usage                = "SIGN_VERIFY"
+  customer_master_key_spec = "ECC_NIST_P256"
+  deletion_window_in_days  = 30
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_kms_alias" "cosign" {
+  name          = "alias/${var.project_name}-cosign"
+  target_key_id = aws_kms_key.cosign.key_id
+}
