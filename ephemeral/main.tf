@@ -221,7 +221,7 @@ module "kyverno_pod_identity" { # Kyverno: read cosign signatures from ECR
   name            = "${var.project_name}-kyverno"
   cluster_name    = module.eks.cluster_name
   namespace       = "kyverno"
-  service_account = "kyverno-admission-controller" 
+  service_account = "kyverno-admission-controller"
   inline_policies = {
     "ecr-read" = data.aws_iam_policy_document.kyverno_ecr_read.json
   }

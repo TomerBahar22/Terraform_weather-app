@@ -78,7 +78,7 @@ module "eks" {
   }
 
   # Grants cluster-admin to whichever IAM principal runs terraform apply.
-  enable_cluster_creator_admin_permissions = true
+  enable_cluster_creator_admin_permissions = false
 
   access_entries = {
     admin = {
@@ -89,7 +89,7 @@ module "eks" {
           access_scope = { type = "cluster" }
         }
       }
-  }
+    }
     jenkins_controller = {
       principal_arn = var.jenkins_principal_arn
 
