@@ -21,6 +21,10 @@ module "eks" {
       # add network policy support to the CNI plugin
       configuration_values = jsonencode({
         enableNetworkPolicy = "true"
+        env = {
+          ENABLE_PREFIX_DELEGATION = "true" # /28 prefixes per ENI slot -> up to 110 pods per node
+          WARM_PREFIX_TARGET       = "1"    # keep one spare prefix ready, so new pods start fast
+        }
       })
     }
     kube-proxy = {
