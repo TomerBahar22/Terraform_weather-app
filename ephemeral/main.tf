@@ -22,6 +22,7 @@ module "eks" {
   node_subnet_ids     = [module.network.private_subnet_ids_by_az[var.data_az]]
   node_instance_types = var.node_instance_types
   admin_ip            = local.my_ip
+  admin_principal_arn = var.admin_principal_arn
 
   # the Jenkins instance role has the same name as its instance profile
   jenkins_principal_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.jenkins_instance_profile_name}"
