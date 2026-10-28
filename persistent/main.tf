@@ -174,3 +174,91 @@ resource "aws_kms_alias" "cosign" {
   name          = "alias/${var.project_name}-cosign"
   target_key_id = aws_kms_key.cosign.key_id
 }
+
+# Vault
+
+# KMS key to encrypt master vault key
+resource "aws_kms_key" "vault_unseal" {
+  description              = "${var.project_name} Vault auto-unseal"
+  key_usage                = "ENCRYPT_DECRYPT"
+  customer_master_key_spec = "SYMMETRIC_DEFAULT"
+  enable_key_rotation      = true # yearly
+  deletion_window_in_days  = 30
+
+  tags = {
+    Name = "${var.project_name}-vault-unseal"
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_kms_alias" "vault_unseal" {
+  name          = "alias/${var.project_name}-vault-unseal"
+  target_key_id = aws_kms_key.vault_unseal.key_id
+}
+
+# Raft snapshots
+resource "aws_s3_bucket" "vault_snapshots" {
+  bucket = "${var.project_name}-vault-snapshots-${data.aws_caller_identity.current.account_id}"
+
+  tags = {
+    Name = "${var.project_name}-vault-snapshots"
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "vault_snapshots" {
+  bucket = aws_s3_bucket.vault_snapshots.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "vault_snapshots" {
+  bucket = aws_s3_bucket.vault_snapshots.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+#trivy:ignore:AVD-AWS-0132 SSE-S3 on purpose snapshots are already encrypted by Vault's barrier
+resource "aws_s3_bucket_server_side_encryption_configuration" "vault_snapshots" {
+  bucket = aws_s3_bucket.vault_snapshots.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+# latest.snap is overwritten daily: keep 14 versions
+resource "aws_s3_bucket_lifecycle_configuration" "vault_snapshots" {
+  bucket = aws_s3_bucket.vault_snapshots.id
+
+  rule {
+    id     = "keep-recent-snapshots"
+    status = "Enabled"
+
+    filter {} # whole bucket
+
+    noncurrent_version_expiration {
+      noncurrent_days           = 1
+      newer_noncurrent_versions = var.vault_snapshot_versions
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.vault_snapshots] # noncurrent rules need versioning on
+}

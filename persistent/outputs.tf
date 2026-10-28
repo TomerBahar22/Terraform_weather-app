@@ -20,3 +20,11 @@ output "pg_backup_bucket" {
 output "cosign_kms_alias" {
   value = aws_kms_alias.cosign.name
 }
+
+output "vault_kms_alias" {
+  value = aws_kms_alias.vault_unseal.name
+}
+
+output "vault_snapshot_bucket" {
+  value = aws_s3_bucket.vault_snapshots.bucket
+}

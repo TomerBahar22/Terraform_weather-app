@@ -37,3 +37,9 @@ variable "mongo_data_size" {
   type        = number
   default     = 10
 }
+
+variable "vault_snapshot_versions" {
+  description = "How many older Vault snapshots (S3 versions of latest.snap) to keep"
+  type        = number
+  default     = 14
+}
