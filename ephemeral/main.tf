@@ -226,3 +226,15 @@ module "kyverno_pod_identity" { # Kyverno: read cosign signatures from ECR
     "ecr-read" = data.aws_iam_policy_document.kyverno_ecr_read.json
   }
 }
+
+module "vault_pod_identity" { # Vault auto-unseal with KMS
+  source = "../modules/pod-identity"
+
+  name            = "${var.project_name}-vault"
+  cluster_name    = module.eks.cluster_name
+  namespace       = "vault"
+  service_account = "vault" # created by the Vault Helm chart (release name "vault")
+  inline_policies = {
+    "vault-kms-unseal" = data.aws_iam_policy_document.vault_unseal.json
+  }
+}

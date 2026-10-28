@@ -38,3 +38,8 @@ data "aws_route53_zone" "main" {
 data "aws_kms_alias" "cosign" {
   name = "alias/${var.project_name}-cosign"
 }
+
+# KMS key Vault uses for auto-unseal (encrypts Vault's root key).
+data "aws_kms_alias" "vault_unseal" {
+  name = "alias/${var.project_name}-vault-unseal"
+}

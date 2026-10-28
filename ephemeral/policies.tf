@@ -112,3 +112,13 @@ data "aws_iam_policy_document" "kyverno_ecr_read" {
     resources = [data.aws_ecr_repository.app.arn]
   }
 }
+
+# Vault server: auto-unseal with the KMS key 
+data "aws_iam_policy_document" "vault_unseal" {
+  statement {
+    sid       = "VaultKmsUnseal"
+    effect    = "Allow"
+    actions   = ["kms:Encrypt", "kms:Decrypt", "kms:DescribeKey"]
+    resources = [data.aws_kms_alias.vault_unseal.target_key_arn] # the key ARN
+  }
+}
