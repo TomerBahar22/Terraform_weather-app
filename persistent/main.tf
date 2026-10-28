@@ -248,7 +248,9 @@ resource "aws_s3_bucket_lifecycle_configuration" "vault_snapshots" {
     id     = "keep-recent-snapshots"
     status = "Enabled"
 
-    filter {} # whole bucket
+    filter {
+      prefix = "" # whole bucket
+    }
 
     noncurrent_version_expiration {
       noncurrent_days           = 1
