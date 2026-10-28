@@ -33,7 +33,7 @@ terraform/
 │   ├── policies/lbc.json  # official AWS Load Balancer Controller policy (do not edit)
 │   ├── providers.tf     # providers + S3 backend
 │   ├── variables.tf     # root variables and defaults
-│   ├── outputs.tf       # read by bringup.sh / teardown.sh: keep the names
+│   ├── outputs.tf       # read by bootstrap.sh / teardown.sh: keep the names
 │   ├── locals.tf        # admin IP auto-detection
 │   ├── moved.tf         # TEMPORARY: old -> new addresses (delete after the first teardown)
 │   └── terraform.tfvars # environment values (gitignored)
@@ -43,10 +43,10 @@ terraform/
 │   ├── pod-identity/    # one IAM role bound to one ServiceAccount (used 5 times)
 │   ├── ec2-service/     # instance + SG + persistent data volume (used for GitLab and Jenkins)
 │   └── infra-alb/       # infra ALB + its SG for GitLab/Jenkins, Route 53 records
-├── bringup.sh           # post-apply cluster setup (gitignored)
+├── bootstrap.sh           # post-apply cluster setup (gitignored)
 ├── teardown.sh          # safe destroy (gitignored)
 └── k8s/
-    └── postgres/               # the day's CloudNativePG Cluster: restore or initdb (applied by bringup.sh)
+    └── postgres/               # the day's CloudNativePG Cluster: restore or initdb (applied by bootstrap.sh)
 ```
 
 Each stack's root holds the providers, the backend and the variable values. Modules declare their inputs and outputs and never look anything up themselves: `ephemeral/data.tf` is the only place that reads the persistent stack.
@@ -93,7 +93,7 @@ acm_certificate_arn = "arn:aws:acm:eu-north-1:<account-id>:certificate/..."
 
 ```bash
 terraform -chdir=ephemeral apply
-./bringup.sh
+./bootstrap.sh
 # ... work ...
 ./teardown.sh
 ```
@@ -102,7 +102,7 @@ The first apply takes 15–20 minutes, most of it for the EKS control plane.
 
 **Admin IP:** `locals.tf` detects your current public IP. Only that IP can reach the EKS public endpoint and the GitLab and Jenkins listener rules. If you switch networks, run `terraform -chdir=ephemeral apply` again.
 
-**Cluster add-ons and apps** are not installed by Terraform, and mostly not by scripts either: they come from the **gitops** repo through Argo CD (Load Balancer Controller, ExternalDNS, monitoring, cert-manager, the CloudNativePG and MongoDB operators, Redis, MongoDB, Jenkins RBAC, the weather app). After apply, run `./bringup.sh`. It expects `gitops` to be cloned next to this repo, and installs only what git can't hold:
+**Cluster add-ons and apps** are not installed by Terraform, and mostly not by scripts either: they come from the **gitops** repo through Argo CD (Load Balancer Controller, ExternalDNS, monitoring, cert-manager, the CloudNativePG and MongoDB operators, Redis, MongoDB, Jenkins RBAC, the weather app). After apply, run `./bootstrap.sh`. It expects `gitops` to be cloned next to this repo, and installs only what git can't hold:
 1. Installs Argo CD
 2. Registers the `gitops` repo in Argo CD
 3. Creates the secrets (app, MongoDB, Postgres, Grafana admin)
@@ -116,9 +116,9 @@ Argo CD installs **kube-prometheus-stack** (pinned chart version) into the `moni
 
 - Prometheus (1 day retention, in-pod storage, so it starts empty every day), Grafana, node-exporter, kube-state-metrics. Alertmanager and the default alert rules are off.
 - Prometheus scrapes every `ServiceMonitor` in the cluster. The weather chart ships one per environment, scraping the app's metrics port (9200, not routed by the Ingress).
-- Grafana: **no Ingress**, reached through a port-forward on `http://localhost:3000`. User `admin`; the password is generated once per cluster by `bringup.sh`:
+- Grafana: **no Ingress**, reached through a port-forward on `http://localhost:3000`. User `admin`; the password is generated once per cluster by `bootstrap.sh`:
   ```bash
-  kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
+  kubectl -n monitoring port-forward svc/grafana 3000:80
   kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d; echo
   ```
 - Dashboards: the built-in **Kubernetes / Compute Resources / Namespace (Pods)** for pod CPU/memory per environment, and **Weather App** (`gitops/manifests/monitoring-dashboards/weather-dashboard.yaml`): requests and latency per route, WeatherAPI calls by result and latency, pod CPU/memory/restarts, for stage or prod.
@@ -257,4 +257,4 @@ GitLab hosts the code. A push triggers a Jenkins Multibranch Pipeline through a 
 
 GitLab and Jenkins keep their fixed private IPs, so the GitLab webhook, the Jenkins URL and tunnel, and the Argo CD repo URL do not change.
 
-The cluster does get a new API endpoint and a new controller token. `bringup.sh` prints the new URL, token and CA. Paste them into **Manage Jenkins → Clouds → Kubernetes**.
+The cluster does get a new API endpoint and a new controller token. `bootstrap.sh` prints the new URL, token and CA. Paste them into **Manage Jenkins → Clouds → Kubernetes**.

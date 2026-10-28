@@ -169,7 +169,7 @@ module "lbc_pod_identity" { # pod identity for the AWS Load Balancer Controller 
 }
 
 # CNPG creates a ServiceAccount named after the Cluster. Its pods start long
-# after apply (bringup.sh creates the Cluster), so there's no startup race.
+# after apply (bootstrap.sh creates the Cluster), so there's no startup race.
 module "pg_backup_pod_identity" {
   source = "../modules/pod-identity"
 

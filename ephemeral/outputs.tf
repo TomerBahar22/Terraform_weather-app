@@ -1,4 +1,4 @@
-# Several of these are read by bringup.sh / teardown.sh — keep the names.
+# Several of these are read by bootstrap.sh / teardown.sh — keep the names.
 
 output "cluster_name" {
   description = "Pass to: aws eks update-kubeconfig --name"
@@ -32,11 +32,11 @@ output "vpc_id" {
 }
 
 output "region" {
-  description = "Read by bringup.sh / teardown.sh"
+  description = "Read by bootstrap.sh / teardown.sh"
   value       = var.region
 }
 
 output "domain_name" {
-  description = "Read by bringup.sh / teardown.sh"
+  description = "Read by bootstrap.sh / teardown.sh"
   value       = var.domain_name
 }

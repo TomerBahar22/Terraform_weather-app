@@ -1,6 +1,6 @@
-# CloudNativePG Cluster for user accounts. Rendered by bringup.sh (envsubst):
+# CloudNativePG Cluster for user accounts. Rendered by bootstrap.sh (envsubst):
 #   PG_SERVER_NAME  this run's backup folder in S3 (weather-pg-YYYYMMDDHHMM). New on every
-#                      bringup: CNPG refuses to archive into a folder another cluster wrote.
+#                      bootstrap: CNPG refuses to archive into a folder another cluster wrote.
 #   PG_BOOTSTRAP    bootstrap-initdb.yaml (first day ever) or bootstrap-recovery.yaml
 #                      (every day after: restore from the newest folder that has a base backup)
 apiVersion: postgresql.cnpg.io/v1
@@ -24,7 +24,7 @@ spec:
     limits:
       memory: 512Mi
 
-  # one login role per environment; passwords come from Secrets created by bringup.sh
+  # one login role per environment; passwords come from Secrets created by bootstrap.sh
   managed:
     roles:
       - name: weather_stage
