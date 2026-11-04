@@ -1,4 +1,4 @@
-# VPC tw
+# VPC 
 module "network" {
   source = "../modules/network"
 

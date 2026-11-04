@@ -1,4 +1,4 @@
-# Several of these are read by bootstrap.sh / teardown.sh — keep the names.
+# Several of these are read by bootstrap.sh / teardown.sh 
 
 output "cluster_name" {
   description = "Pass to: aws eks update-kubeconfig --name"
