@@ -55,9 +55,9 @@ resource "aws_subnet" "private" {
   availability_zone = each.key
 
   tags = {
-    Name = "${var.name}-private-${each.key}"
+    Name                              = "${var.name}-private-${each.key}"
     "kubernetes.io/role/internal-elb" = "1"
-    "karpenter.sh/discovery" = "project-eks-cluster"
+    "karpenter.sh/discovery"          = "project-eks-cluster"
   }
 }
 
@@ -129,7 +129,7 @@ resource "aws_route_table_association" "private" {
   subnet_id      = each.value.id
   route_table_id = aws_route_table.private.id
 
-  
+
 }
 
 # Gateway endpoints are free. ECR stores image layers in S3, so this keeps

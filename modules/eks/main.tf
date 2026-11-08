@@ -52,9 +52,9 @@ module "eks" {
   vpc_id                   = var.vpc_id
   subnet_ids               = var.subnet_ids
   control_plane_subnet_ids = var.subnet_ids
- 
+
   node_security_group_tags = { # tag for Karpenter to find the cluster
-  "karpenter.sh/discovery" = var.cluster_name 
+    "karpenter.sh/discovery" = var.cluster_name
   }
 
   # Istio: API server → istiod admission webhook (sidecar injection/validation)
@@ -85,8 +85,8 @@ module "eks" {
       capacity_type  = "SPOT"
       disk_size      = 50
       # fixed name for karpenter roles
-      iam_role_use_name_prefix = false # removed the random suffix 
-      iam_role_name = "${var.cluster_name}-node" # set a fixed name
+      iam_role_use_name_prefix = false                      # removed the random suffix 
+      iam_role_name            = "${var.cluster_name}-node" # set a fixed name
 
     }
   }

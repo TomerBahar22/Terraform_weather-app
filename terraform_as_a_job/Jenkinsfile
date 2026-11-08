@@ -1,4 +1,4 @@
-// Terraform CI: fmt, validate, tflint, trivy, then plan both stacks.
+// Terraform CI: fmt, validate, tflint, trivy, then plan every stack.
 // Plans are saved as build artifacts and applied by hand from the laptop.
 def podYaml = '''
 apiVersion: v1
@@ -60,12 +60,12 @@ pipeline {
       }
     }
 
-    // validate both stacks (and every module they call) without touching the S3 state
+    // validate every stack (and every module they call) without touching the S3 state
     stage('validate') {
       steps {
         sh '''
           set -eu
-          for d in persistent ephemeral; do
+          for d in persistent network eks devtools; do
             terraform -chdir=$d init -backend=false >/dev/null
             terraform -chdir=$d validate
           done
@@ -95,19 +95,21 @@ pipeline {
       }
     }
 
-    // plan both stacks against the real state; save the plan files + readable versions
+    // plan every stack against the real state; save the plan files + readable versions
     stage('plan') {
       steps {
         withCredentials([file(credentialsId: 'ephemeral-tfvars', variable: 'TFVARS')]) {
           sh '''
             set -eu
-            cp "$TFVARS" ephemeral/terraform.tfvars
-            for d in persistent ephemeral; do
+            # same tfvars for both stacks that need one (values the other stack declares only warn)
+            cp "$TFVARS" eks/terraform.tfvars
+            cp "$TFVARS" devtools/terraform.tfvars
+            for d in persistent network eks devtools; do
               terraform -chdir=$d init >/dev/null
             done
             # keep today's admin IP (from Jenkins, auto-detect would return the NAT IP)
-            export TF_VAR_admin_ip="$(terraform -chdir=ephemeral output -raw detected_admin_ip)"
-            for d in persistent ephemeral; do
+            export TF_VAR_admin_ip="$(terraform -chdir=eks output -raw detected_admin_ip)"
+            for d in persistent network eks devtools; do
               terraform -chdir=$d plan -lock=false -out=$d.tfplan
               # full plan as plain text (same as the console output, without color codes)
               terraform -chdir=$d show -no-color $d.tfplan > $d-plan.txt
