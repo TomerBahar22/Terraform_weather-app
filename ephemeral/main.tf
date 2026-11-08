@@ -36,7 +36,6 @@ module "eks" {
   }
 }
 
-
 # GitLab and Jenkins on EC2, in the data volumes' AZ
 
 module "gitlab" {
@@ -233,5 +232,16 @@ module "vault_pod_identity" { # Vault auto-unseal with KMS
   service_account = "vault" # created by the Vault Helm chart (release name "vault")
   inline_policies = {
     "vault-kms-unseal" = data.aws_iam_policy_document.vault_unseal.json
+  }
+}
+
+module "karpenter_pod_identity" {
+  source          = "../modules/pod-identity"
+  name            = "${var.project_name}-karpenter"
+  cluster_name    = module.eks.cluster_name
+  namespace       = "karpenter"
+  service_account = "karpenter"
+  inline_policies = {
+    "karpenter-controller" = data.aws_iam_policy_document.karpenter_controller.json
   }
 }

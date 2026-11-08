@@ -112,3 +112,81 @@ data "aws_iam_policy_document" "vault_unseal" {
     resources = [data.aws_kms_alias.vault_unseal.target_key_arn] # the key ARN
   }
 }
+
+# Karpenter controller: launch and terminate its own nodes, read prices and
+# network info, and pass the node group's role to the nodes it launches
+data "aws_iam_policy_document" "karpenter_controller" {
+  statement {
+    sid    = "LaunchNodes"
+    effect = "Allow"
+    actions = [
+      "ec2:CreateFleet",
+      "ec2:RunInstances",
+      "ec2:CreateLaunchTemplate",
+      "ec2:DeleteLaunchTemplate",
+      "ec2:CreateTags",
+      "ec2:TerminateInstances"
+    ]
+    resources = ["*"] # instance and launch template IDs don't exist until Karpenter creates them
+  }
+
+  statement {
+    sid    = "ReadEc2"
+    effect = "Allow"
+    actions = [
+      "ec2:DescribeAvailabilityZones",
+      "ec2:DescribeImages",
+      "ec2:DescribeInstances",
+      "ec2:DescribeInstanceTypeOfferings",
+      "ec2:DescribeInstanceTypes",
+      "ec2:DescribeLaunchTemplates",
+      "ec2:DescribeSecurityGroups",
+      "ec2:DescribeSpotPriceHistory",
+      "ec2:DescribeSubnets"
+    ]
+    resources = ["*"] # Describe calls cannot be resource-scoped
+  }
+
+  statement {
+    sid       = "Pricing"
+    effect    = "Allow"
+    actions   = ["pricing:GetProducts"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "AmiLookup" # resolves the al2023@latest alias
+    effect    = "Allow"
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.region}::parameter/aws/service/*"]
+  }
+
+  statement {
+    sid       = "DescribeCluster"
+    effect    = "Allow"
+    actions   = ["eks:DescribeCluster"]
+    resources = ["arn:aws:eks:${var.region}:${data.aws_caller_identity.current.account_id}:cluster/${var.eks_cluster_name}"]
+  }
+
+  statement {
+    sid       = "PassNodeRole" # only the node group's role
+    effect    = "Allow"
+    actions   = ["iam:PassRole"]
+    resources = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.eks_cluster_name}-node"]
+  }
+
+  statement {
+    sid    = "InstanceProfiles" # Karpenter makes one from the NodeClass role
+    effect = "Allow"
+    actions = [
+      "iam:CreateInstanceProfile",
+      "iam:TagInstanceProfile",
+      "iam:AddRoleToInstanceProfile",
+      "iam:RemoveRoleFromInstanceProfile",
+      "iam:DeleteInstanceProfile",
+      "iam:GetInstanceProfile",
+      "iam:ListInstanceProfiles"
+    ]
+    resources = ["*"]
+  }
+}
