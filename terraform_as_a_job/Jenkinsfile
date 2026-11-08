@@ -1,4 +1,5 @@
 // Terraform CI: fmt, validate, tflint, trivy, then plan every stack.
+// persistent/ is plain Terraform; ephemeral/ is Terragrunt (network -> eks -> devtools).
 // Plans are saved as build artifacts and applied by hand from the laptop.
 def podYaml = '''
 apiVersion: v1
@@ -7,7 +8,7 @@ metadata:
   labels:
     jenkins: agent-terraform
 spec:
-  serviceAccountName: jenkins-terraform
+  serviceAccountName: jenkins-terraform   # read-only AWS role (Pod Identity)
   containers:
     - name: jnlp
       image: jenkins/inbound-agent:3391.va_37fa_a_305d6d-3-jdk21
@@ -16,7 +17,7 @@ spec:
           cpu: "200m"
           memory: "256Mi"
     - name: terraform
-      image: hashicorp/terraform:1.16.1      # MUST equal your laptop's `terraform version`
+      image: hashicorp/terraform:1.16.1   # must equal your laptop's `terraform version`
       command: ["sleep"]
       args: ["infinity"]
     - name: tflint
@@ -38,42 +39,59 @@ pipeline {
   }
 
   options {
-    timeout(time: 30, unit: 'MINUTES') // kill the build if it gets stuck
-    buildDiscarder(logRotator(numToKeepStr: '20')) // keep only the last 20 builds
-    disableConcurrentBuilds() // never run two builds of this job at once
+    timeout(time: 30, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+    disableConcurrentBuilds()
   }
 
   environment {
-    TF_IN_AUTOMATION    = 'true' // automation mode: no "next steps" hints
-    TF_INPUT            = '0' // never prompt for input
+    TF_IN_AUTOMATION    = 'true' // no "next steps" hints in the output
+    TF_INPUT            = '0'    // never prompt
     TF_PLUGIN_CACHE_DIR = "${WORKSPACE}/.tf-plugin-cache" // download each provider once per build
+    TG_VERSION          = 'SET-ME' // e.g. 0.99.0
+    TG                  = "${WORKSPACE}/bin/terragrunt" // full path: the image has no terragrunt
+    TG_NON_INTERACTIVE  = 'true' // never prompt
   }
 
   stages {
-    // fail if any .tf file is not formatted (shows the diff; changes nothing)
-    stage('fmt') {
+    // download terragrunt into the workspace (shared by every container in the pod)
+    stage('setup') {
       steps {
         sh '''
-          mkdir -p "$TF_PLUGIN_CACHE_DIR"   # TF_PLUGIN_CACHE_DIR must exist before any terraform command
-          terraform fmt -check -recursive -diff
+          set -eu
+          [ "$TG_VERSION" != SET-ME ] || { echo "ERROR: set TG_VERSION in the Jenkinsfile"; exit 1; }
+          mkdir -p "$WORKSPACE/bin" "$TF_PLUGIN_CACHE_DIR"
+          wget -qO "$TG" "https://github.com/gruntwork-io/terragrunt/releases/download/v$TG_VERSION/terragrunt_linux_amd64"
+          chmod +x "$TG"
+          "$TG" --version
         '''
       }
     }
 
-    // validate every stack (and every module they call) without touching the S3 state
+    // fail on unformatted files (shows the diff; changes nothing)
+    stage('fmt') {
+      steps {
+        sh '''
+          set -eu
+          terraform fmt -check -recursive -diff
+          "$TG" hcl format --check --working-dir ephemeral
+        '''
+      }
+    }
+
+    // persistent without its backend; the ephemeral units read S3 (Terragrunt inits their backends)
     stage('validate') {
       steps {
         sh '''
           set -eu
-          for d in persistent network eks devtools; do
-            terraform -chdir=$d init -backend=false >/dev/null
-            terraform -chdir=$d validate
-          done
+          terraform -chdir=persistent init -backend=false >/dev/null
+          terraform -chdir=persistent validate
+          "$TG" run --all --working-dir ephemeral validate
         '''
       }
     }
 
-    // download the tflint AWS plugin, then lint every folder with .tf files
+    // lint every folder with .tf files, modules included
     stage('tflint') {
       steps {
         container('tflint') {
@@ -86,39 +104,42 @@ pipeline {
       }
     }
 
-    // security scan of all Terraform code (skips k8s/ YAML); fail on HIGH or CRITICAL
+    // security scan of the Terraform code (skips k8s/ YAML); fail on HIGH or CRITICAL
     stage('trivy') {
       steps {
         container('trivy') {
-          sh 'trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs k8s --skip-dirs "**/.terraform" --tf-exclude-downloaded-modules --skip-version-check .'
+          sh 'trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs k8s --skip-dirs "**/.terraform" --skip-dirs "**/.terragrunt-cache" --tf-exclude-downloaded-modules --skip-version-check .'
         }
       }
     }
 
-    // plan every stack against the real state; save the plan files + readable versions
+    // plan against the real state (no lock: CI never applies); each stack writes its own tfplan
     stage('plan') {
       steps {
         withCredentials([file(credentialsId: 'ephemeral-tfvars', variable: 'TFVARS')]) {
           sh '''
             set -eu
-            # same tfvars for both stacks that need one (values the other stack declares only warn)
-            cp "$TFVARS" eks/terraform.tfvars
-            cp "$TFVARS" devtools/terraform.tfvars
-            for d in persistent network eks devtools; do
-              terraform -chdir=$d init >/dev/null
-            done
-            # keep today's admin IP (from Jenkins, auto-detect would return the NAT IP)
-            export TF_VAR_admin_ip="$(terraform -chdir=eks output -raw detected_admin_ip)"
-            for d in persistent network eks devtools; do
-              terraform -chdir=$d plan -lock=false -out=$d.tfplan
-              # full plan as plain text (same as the console output, without color codes)
-              terraform -chdir=$d show -no-color $d.tfplan > $d-plan.txt
-              # short version: one line per resource + the totals
-              grep -E '^  # |^Plan:|^No changes' $d-plan.txt > $d-changes.txt || true
+            # one file for both units (values a unit doesn't declare only warn)
+            cp "$TFVARS" ephemeral/eks/terraform.tfvars
+            cp "$TFVARS" ephemeral/devtools/terraform.tfvars
+
+            terraform -chdir=persistent init >/dev/null
+            terraform -chdir=persistent plan -lock=false -out=tfplan
+
+            # keep today's admin IP; empty when eks isn't up (auto-detect would return the NAT IP)
+            export TF_VAR_admin_ip="$("$TG" output -raw detected_admin_ip --working-dir ephemeral/eks 2>/dev/null || true)"
+            # dependency order; units whose dependencies aren't applied plan with mock outputs
+            "$TG" run --all --working-dir ephemeral plan -lock=false -out=tfplan
+
+            # readable copies: full plan + one line per change
+            for d in persistent ephemeral/network ephemeral/eks ephemeral/devtools; do
+              name="$(basename "$d")"
+              terraform -chdir="$d" show -no-color tfplan > "$name-plan.txt"
+              grep -E '^  # |^Plan:|^No changes' "$name-plan.txt" > "$name-changes.txt" || true
             done
           '''
         }
-        archiveArtifacts artifacts: '*/*.tfplan, *-plan.txt, *-changes.txt'
+        archiveArtifacts artifacts: 'persistent/tfplan, ephemeral/*/tfplan, *-plan.txt, *-changes.txt'
       }
     }
   }
