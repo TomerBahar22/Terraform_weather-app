@@ -1,4 +1,4 @@
-# Read by ../eks and ../devtools (terraform_remote_state)
+# Read by ../eks and ../devtools (Terragrunt dependency): keep the names
 
 output "vpc_id" {
   value = module.network.vpc_id

@@ -4,17 +4,18 @@ variable "name" {
 }
 
 variable "description" {
-  description = "Security group description"
+  description = "Security group description (shown in the AWS console)"
   type        = string
 }
 
 variable "role" {
-  description = "Role tag (e.g. scm, ci)"
+  description = "Role tag, e.g. scm or ci"
   type        = string
 }
 
 variable "vpc_id" {
-  type = string
+  description = "VPC for the security group"
+  type        = string
 }
 
 variable "subnet_id" {
@@ -23,41 +24,43 @@ variable "subnet_id" {
 }
 
 variable "private_ip" {
-  description = "Fixed private IP (other components address the service by it)"
+  description = "Fixed private IP; other components reach the service by it"
   type        = string
 }
 
 variable "ami" {
-  type = string
+  description = "AMI to launch. Later AMI changes are ignored, so a new AMI needs a replace"
+  type        = string
 }
 
 variable "instance_type" {
-  type = string
+  description = "EC2 instance type"
+  type        = string
 }
 
 variable "instance_profile_name" {
-  description = "IAM instance profile (SSM access)"
+  description = "IAM instance profile; needs at least SSM Session Manager access"
   type        = string
 }
 
 variable "root_volume_size" {
-  description = "GiB"
+  description = "Root disk size in GiB"
   type        = number
   default     = 50
 }
 
 variable "data_volume_id" {
-  description = "Persistent EBS volume (from the persistent stack)"
+  description = "Persistent EBS volume to attach (from the persistent stack)"
   type        = string
 }
 
 variable "data_volume_az" {
-  description = "AZ of the data volume; checked against the subnet's AZ"
+  description = "AZ of the data volume; must match the subnet's AZ (checked before create)"
   type        = string
 }
 
 variable "data_path" {
-  description = "Host directory the data volume is mounted over"
+  description = "Host directory the data volume is mounted over at boot"
   type        = string
 }
 

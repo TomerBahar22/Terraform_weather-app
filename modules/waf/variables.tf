@@ -1,5 +1,5 @@
 variable "name" {
-  description = "The name of the WAF"
+  description = "Web ACL name"
   type        = string
 }
 
@@ -12,8 +12,8 @@ variable "app_hosts" {
   description = "Public app hosts the Common rule set inspects (GitLab/Jenkins are excluded)"
   type        = list(string)
 
-  validation { #checks that [stage.tomerbahar.click] and [weather.tomerbahar.click] are in the list
+  validation { # the WAF or_statement needs at least 2 statements
     condition     = length(var.app_hosts) >= 2
-    error_message = "or_statement needs at least 2 hosts."
+    error_message = "app_hosts needs at least 2 hosts (the WAF or_statement needs 2+ statements)."
   }
 }

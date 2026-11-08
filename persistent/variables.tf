@@ -1,39 +1,41 @@
 variable "region" {
-  type    = string
-  default = "eu-north-1"
+  description = "AWS region"
+  type        = string
+  default     = "eu-north-1"
 }
 
 variable "project_name" {
-  description = "Must match project_name in the main stack (volumes are looked up by name)"
+  description = "Prefix for resource names. Must match project_name in ../ephemeral: it looks these up by name"
   type        = string
   default     = "weather-app"
 }
 
 variable "data_az" {
-  description = "AZ for the data volumes. Must match data_az in ../ephemeral (GitLab, Jenkins and the node group run there)."
+  description = "AZ of the data volumes. Must match data_az in ../ephemeral/network (GitLab, Jenkins and the node group run there)"
   type        = string
   default     = "eu-north-1a"
 }
 
 variable "ecr_repository_name" {
-  type    = string
-  default = "weather-app"
+  description = "ECR repository for the app images"
+  type        = string
+  default     = "weather-app"
 }
 
 variable "gitlab_data_size" {
-  description = "GiB for GitLab config, logs and repositories"
+  description = "GitLab data volume size in GiB (config, logs, repositories)"
   type        = number
   default     = 20
 }
 
 variable "jenkins_data_size" {
-  description = "GiB for JENKINS_HOME"
+  description = "Jenkins data volume size in GiB (JENKINS_HOME)"
   type        = number
   default     = 10
 }
 
 variable "mongo_data_size" {
-  description = "GiB for MongoDB data"
+  description = "MongoDB data volume size in GiB"
   type        = number
   default     = 10
 }

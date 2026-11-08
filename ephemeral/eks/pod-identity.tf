@@ -2,7 +2,7 @@
 
 # Jenkins agent: push images to ECR and sign them
 module "build_pod_identity" {
-  source = "../modules/pod-identity"
+  source = "../../modules/pod-identity"
 
   name            = "${var.project_name}-build"
   cluster_name    = module.eks.cluster_name
@@ -16,7 +16,7 @@ module "build_pod_identity" {
 
 # AWS Load Balancer Controller (LBC)
 module "lbc_pod_identity" {
-  source = "../modules/pod-identity"
+  source = "../../modules/pod-identity"
 
   name            = "${var.project_name}-lbc"
   cluster_name    = module.eks.cluster_name
@@ -30,7 +30,7 @@ module "lbc_pod_identity" {
 # CNPG creates a ServiceAccount named after the Cluster. Its pods start long
 # after apply (bootstrap.sh creates the Cluster), so there's no startup race.
 module "pg_backup_pod_identity" {
-  source = "../modules/pod-identity"
+  source = "../../modules/pod-identity"
 
   name            = "${var.project_name}-pg-backup"
   cluster_name    = module.eks.cluster_name
@@ -43,7 +43,7 @@ module "pg_backup_pod_identity" {
 
 # ExternalDNS (gitops/apps/external-dns.yaml) creates the HTTPRoute hosts' records
 module "external_dns_pod_identity" {
-  source = "../modules/pod-identity"
+  source = "../../modules/pod-identity"
 
   name            = "${var.project_name}-external-dns"
   cluster_name    = module.eks.cluster_name
@@ -56,7 +56,7 @@ module "external_dns_pod_identity" {
 
 # Jenkins Terraform CI pods: plan only (read-only)
 module "terraform_plan_pod_identity" {
-  source = "../modules/pod-identity"
+  source = "../../modules/pod-identity"
 
   name            = "${var.project_name}-terraform-plan"
   cluster_name    = module.eks.cluster_name
@@ -69,7 +69,7 @@ module "terraform_plan_pod_identity" {
 
 # Kyverno: read cosign signatures from ECR
 module "kyverno_pod_identity" {
-  source = "../modules/pod-identity"
+  source = "../../modules/pod-identity"
 
   name            = "${var.project_name}-kyverno"
   cluster_name    = module.eks.cluster_name
@@ -82,7 +82,7 @@ module "kyverno_pod_identity" {
 
 # Vault auto-unseal with KMS
 module "vault_pod_identity" {
-  source = "../modules/pod-identity"
+  source = "../../modules/pod-identity"
 
   name            = "${var.project_name}-vault"
   cluster_name    = module.eks.cluster_name
@@ -95,7 +95,7 @@ module "vault_pod_identity" {
 
 # Karpenter controller: launches and removes its own nodes
 module "karpenter_pod_identity" {
-  source = "../modules/pod-identity"
+  source = "../../modules/pod-identity"
 
   name            = "${var.project_name}-karpenter"
   cluster_name    = module.eks.cluster_name

@@ -1,4 +1,4 @@
-# Long-lived resources that must survive the daily destroy of the main stack.
+# Long-lived resources that must survive the daily destroy of ../ephemeral.
 # Apply once (and when changing these); never destroy.
 terraform {
   required_version = ">= 1.10.0"

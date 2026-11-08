@@ -1,4 +1,4 @@
-# Read by bootstrap.sh
+# Read by bootstrap.sh: keep the names
 
 output "gitlab_url" {
   value = "https://gitlab.${var.domain_name}"

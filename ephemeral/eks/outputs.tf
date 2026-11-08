@@ -1,4 +1,4 @@
-# Read by ../devtools (terraform_remote_state) and by bootstrap.sh / teardown.sh
+# Read by ../devtools (Terragrunt dependency) and by bootstrap.sh / teardown-stacks.sh: keep the names
 
 output "cluster_name" {
   description = "Pass to: aws eks update-kubeconfig --name"
@@ -6,15 +6,18 @@ output "cluster_name" {
 }
 
 output "cluster_endpoint" {
-  value = module.eks.cluster_endpoint
+  description = "API server URL"
+  value       = module.eks.cluster_endpoint
 }
 
 output "node_security_group_id" {
-  value = module.eks.node_security_group_id
+  description = "devtools lets agent pods in from this SG"
+  value       = module.eks.node_security_group_id
 }
 
 output "cluster_security_group_id" {
-  value = module.eks.cluster_security_group_id
+  description = "devtools adds the Jenkins -> API server rule to it"
+  value       = module.eks.cluster_security_group_id
 }
 
 output "ecr_repository_url" {

@@ -1,5 +1,6 @@
 # ECR
 
+# App images; tags can't be overwritten, every push is scanned
 resource "aws_ecr_repository" "app" {
   name = var.ecr_repository_name
 
@@ -51,7 +52,7 @@ resource "aws_ecr_lifecycle_policy" "app" {
 
 # Data volumes
 
-# Attached by the main stack to whichever GitLab/Jenkins instance exists today.
+# Attached by ../ephemeral/devtools to whichever GitLab/Jenkins instance exists today.
 # The instance's user data formats a volume on first use (copying the data
 # already on the AMI) and mounts it before the containers start.
 resource "aws_ebs_volume" "gitlab_data" {
@@ -84,6 +85,7 @@ resource "aws_ebs_volume" "jenkins_data" {
   }
 }
 
+# MongoDB data: a static PersistentVolume in the cluster points at this volume
 resource "aws_ebs_volume" "mongo_data" {
   availability_zone = var.data_az
   size              = var.mongo_data_size
@@ -177,7 +179,7 @@ resource "aws_kms_alias" "cosign" {
 
 # Vault
 
-# KMS key to encrypt master vault key
+# KMS key Vault uses to auto-unseal (it encrypts Vault's root key)
 resource "aws_kms_key" "vault_unseal" {
   description              = "${var.project_name} Vault auto-unseal"
   key_usage                = "ENCRYPT_DECRYPT"
@@ -199,7 +201,7 @@ resource "aws_kms_alias" "vault_unseal" {
   target_key_id = aws_kms_key.vault_unseal.key_id
 }
 
-# Raft snapshots
+# Raft snapshots: teardown uploads latest.snap daily; S3 versions keep the history
 resource "aws_s3_bucket" "vault_snapshots" {
   bucket = "${var.project_name}-vault-snapshots-${data.aws_caller_identity.current.account_id}"
 
@@ -240,7 +242,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "vault_snapshots" 
   }
 }
 
-# latest.snap is overwritten daily: keep 14 versions
+# latest.snap is overwritten daily: keep the newest vault_snapshot_versions old versions
 resource "aws_s3_bucket_lifecycle_configuration" "vault_snapshots" {
   bucket = aws_s3_bucket.vault_snapshots.id
 

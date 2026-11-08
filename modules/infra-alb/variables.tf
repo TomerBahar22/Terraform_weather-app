@@ -4,20 +4,23 @@ variable "project_name" {
 }
 
 variable "vpc_id" {
-  type = string
+  description = "VPC of the ALB and its target groups"
+  type        = string
 }
 
 variable "vpc_cidr" {
-  description = "Outbound from the ALB is limited to the VPC"
+  description = "VPC address range; the ALB may only send traffic inside it"
   type        = string
 }
 
 variable "public_subnet_ids" {
-  type = list(string)
+  description = "Public subnets for the ALB (2+ AZs)"
+  type        = list(string)
 }
 
 variable "acm_certificate_arn" {
-  type = string
+  description = "Certificate for the HTTPS listener; must cover gitlab.<domain> and jenkins.<domain>"
+  type        = string
 }
 
 variable "domain_name" {
@@ -26,14 +29,16 @@ variable "domain_name" {
 }
 
 variable "admin_ip" {
-  description = "Bare IPv4 address allowed through the listener rules"
+  description = "Only IP the GitLab/Jenkins listener rules let through (bare IPv4, no /32)"
   type        = string
 }
 
 variable "gitlab_instance_id" {
-  type = string
+  description = "GitLab instance to register in its target group"
+  type        = string
 }
 
 variable "jenkins_instance_id" {
-  type = string
+  description = "Jenkins instance to register in its target group"
+  type        = string
 }

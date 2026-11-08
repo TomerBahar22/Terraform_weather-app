@@ -9,17 +9,17 @@ variable "region" {
 }
 
 variable "vpc_cidr" {
-  description = "CIDR block for the VPC"
+  description = "VPC address range"
   type        = string
 }
 
 variable "azs" {
-  description = "Availability zones, one public + one private subnet each. The first one gets the NAT gateway."
+  description = "AZs to use, one public and one private subnet each; the first one gets the NAT gateway"
   type        = list(string)
 }
 
 variable "public_subnets" {
-  description = "Public subnet CIDRs, same order as azs"
+  description = "Public subnet CIDRs, one per AZ in azs order"
   type        = list(string)
 
   validation {
@@ -29,7 +29,7 @@ variable "public_subnets" {
 }
 
 variable "private_subnets" {
-  description = "Private subnet CIDRs, same order as azs"
+  description = "Private subnet CIDRs, one per AZ in azs order"
   type        = list(string)
 
   validation {

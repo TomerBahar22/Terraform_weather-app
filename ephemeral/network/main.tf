@@ -1,6 +1,6 @@
 # Daily stack 1/3: the VPC. Applied first, destroyed last.
 module "network" {
-  source = "../modules/network"
+  source = "../../modules/network"
 
   name            = var.vpc_name
   region          = var.region

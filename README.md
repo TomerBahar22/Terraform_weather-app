@@ -25,47 +25,54 @@ Private subnets are `/20` because the AWS VPC CNI gives every pod a real VPC IP 
 
 ```
 terraform/
-├── persistent/          # applied once, never destroyed (ECR, data volumes, backup buckets, KMS keys)
-├── network/             # daily 1/3: VPC, subnets, NAT
-├── eks/                 # daily 2/3: cluster, node group, Pod Identity roles
-│   ├── main.tf          # the cluster
-│   ├── pod-identity.tf  # one role per ServiceAccount that calls AWS
-│   ├── policies.tf      # IAM permissions for the Pod Identity roles
-│   ├── policies/lbc.json  # official AWS Load Balancer Controller policy (do not edit)
-│   ├── data.tf          # reads network's state + persistent resources by name
-│   ├── outputs.tf       # read by devtools, bootstrap.sh, teardown-stacks.sh: keep the names
-│   └── locals.tf        # admin IP auto-detection
-├── devtools/            # daily 3/3: GitLab, Jenkins, infra ALB, WAF
-│   ├── data.tf          # reads network's and eks's state + the data volumes
-│   └── outputs.tf       # read by bootstrap.sh
-│   # every stack also has providers.tf (providers + S3 backend), variables.tf,
-│   # and terraform.tfvars where needed (gitignored)
+├── persistent/            # plain Terraform: applied once, never destroyed (ECR, data volumes, backup buckets, KMS keys)
+├── ephemeral/             # Terragrunt: applied every morning, destroyed every evening
+│   ├── root.hcl           # shared S3 backend, AWS provider and common inputs for every unit below
+│   ├── network/           # unit 1/3: VPC, subnets, NAT
+│   ├── eks/               # unit 2/3: cluster, node group, Pod Identity roles
+│   │   ├── main.tf        # the cluster
+│   │   ├── pod-identity.tf  # one role per ServiceAccount that calls AWS
+│   │   ├── policies.tf    # IAM permissions for the Pod Identity roles
+│   │   ├── policies/lbc.json  # official AWS Load Balancer Controller policy (do not edit)
+│   │   ├── data.tf        # persistent resources, looked up by name
+│   │   └── locals.tf      # admin IP auto-detection
+│   └── devtools/          # unit 3/3: GitLab, Jenkins, infra ALB, WAF
+│       ├── data.tf        # the persistent data volumes, looked up by name
+│       └── locals.tf      # admin IP auto-detection
+│   # every unit also has terragrunt.hcl (include root + dependencies), providers.tf
+│   # (provider versions only), variables.tf, outputs.tf, and terraform.tfvars where needed (gitignored)
 ├── modules/
-│   ├── network/         # VPC, subnets per AZ, NAT, routes, S3 gateway endpoint
-│   ├── eks/             # cluster, spot node group, add-ons, access entries, API access rules
-│   ├── pod-identity/    # one IAM role bound to one ServiceAccount (used 5 times)
-│   ├── ec2-service/     # instance + SG + persistent data volume (used for GitLab and Jenkins)
-│   └── infra-alb/       # infra ALB + its SG for GitLab/Jenkins, Route 53 records
+│   ├── network/           # VPC, subnets per AZ, NAT, routes, S3 gateway endpoint
+│   ├── eks/               # cluster, spot node group, add-ons, access entries
+│   ├── pod-identity/      # one IAM role bound to one ServiceAccount
+│   ├── ec2-service/       # instance + SG + persistent data volume (used for GitLab and Jenkins)
+│   ├── infra-alb/         # infra ALB + its SG for GitLab/Jenkins, Route 53 records
+│   └── waf/               # WAF web ACL (infra ALB here, the app ALB via its Gateway)
 ├── bootstrap.sh           # post-apply cluster setup (gitignored)
-├── teardown-stacks.sh   # safe destroy of the daily stacks (gitignored)
+├── teardown-stacks.sh     # safe destroy of the daily stacks (gitignored)
 └── k8s/
-    └── postgres/               # the day's CloudNativePG Cluster: restore or initdb (applied by bootstrap.sh)
+    └── postgres/          # the day's CloudNativePG Cluster: restore or initdb (applied by bootstrap.sh)
 ```
 
-Each stack's root holds the providers, the backend and the variable values. Modules declare their inputs and outputs and never look anything up themselves: each stack's `data.tf` is the only place that reads other stacks.
+Modules declare their inputs and outputs and never look anything up themselves. Each unit's `data.tf` reads the persistent stack by name; outputs of other units come in as variables through Terragrunt.
 
 ### Stacks
 
 | Stack | State key | Lifetime | Contents |
 |---|---|---|---|
 | `persistent/` | `persistent/terraform.tfstate` | apply once, never destroy | ECR, GitLab/Jenkins/MongoDB data volumes, backup buckets, KMS keys |
-| `network/` | `infra/network.tfstate` | apply and destroy every day | VPC, subnets, NAT, S3 endpoint |
-| `eks/` | `infra/eks.tfstate` | apply and destroy every day | cluster, node group, add-ons, Pod Identity roles |
-| `devtools/` | `infra/devtools.tfstate` | apply and destroy every day | GitLab, Jenkins, infra ALB, WAF, Jenkins → API server rule |
+| `ephemeral/network/` | `ephemeral/network/terraform.tfstate` | apply and destroy every day | VPC, subnets, NAT, S3 endpoint |
+| `ephemeral/eks/` | `ephemeral/eks/terraform.tfstate` | apply and destroy every day | cluster, node group, add-ons, Pod Identity roles |
+| `ephemeral/devtools/` | `ephemeral/devtools/terraform.tfstate` | apply and destroy every day | GitLab, Jenkins, infra ALB, WAF, Jenkins → API server rule |
 
-Apply order: `network` → `eks` → `devtools`; destroy in reverse. The daily stacks read each other's outputs through `terraform_remote_state` and find the persistent resources by name (data sources). All persistent resources have `prevent_destroy`.
+All persistent resources have `prevent_destroy`, and `persistent/` sits outside `ephemeral/`, so a `terragrunt run --all destroy` can never reach it.
 
-The Jenkins → API server rule lives in `devtools/` (not in the eks module) so `eks` doesn't depend on `devtools`: dependencies only point one way.
+### Terragrunt
+
+- **`root.hcl`** generates each unit's `backend.tf` (state key = the unit's path) and `provider.tf` (AWS provider with default tags), and passes the common inputs (`region`, `project_name`, `eks_cluster_name`). The generated files are gitignored.
+- **`dependency` blocks** in each `terragrunt.hcl` pass outputs between units: `network` → `eks` (VPC, subnets), `network` + `eks` → `devtools` (VPC, subnets, node and cluster SGs). Terragrunt derives the apply order from them: `network` → `eks` → `devtools`, destroy in reverse.
+- **`mock_outputs`** let `validate` and `plan` run before a dependency has been applied (fake IDs, never used by `apply`).
+- The Jenkins → API server rule lives in `devtools` (not in the eks module) so `eks` doesn't depend on `devtools`: dependencies only point one way.
 
 ---
 
@@ -73,7 +80,7 @@ The Jenkins → API server rule lives in `devtools/` (not in the eks module) so 
 
 Create these once, outside this config:
 
-- Terraform >= 1.10 (for S3 native state locking)
+- Terraform >= 1.10 (for S3 native state locking) and a recent Terragrunt (`terragrunt run --all`, S3 `use_lockfile`)
 - AWS CLI configured for `eu-north-1`
 - S3 bucket `tomer-terraform-eks-tfstate` for state
 - A Route 53 hosted zone for the domain
@@ -83,7 +90,14 @@ Create these once, outside this config:
   - `SSM_EKSInstanceRole` for Jenkins (the role must have the same name; it also gets an EKS access entry)
 - Baked AMIs for GitLab and Jenkins
 
-`terraform.tfvars`:
+`ephemeral/eks/terraform.tfvars`:
+
+```hcl
+domain_name         = "<domain>"
+admin_principal_arn = "arn:aws:iam::<account-id>:user/<you>"
+```
+
+`ephemeral/devtools/terraform.tfvars`:
 
 ```hcl
 gitlab_ami          = "ami-..."
@@ -99,15 +113,15 @@ acm_certificate_arn = "arn:aws:acm:eu-north-1:<account-id>:certificate/..."
 ### Daily
 
 ```bash
-for s in network eks devtools; do terraform -chdir=$s apply || break; done
+terragrunt run --all --working-dir ephemeral apply   # network -> eks -> devtools
 ./bootstrap.sh
 # ... work ...
 ./teardown-stacks.sh
 ```
 
-The `eks` apply takes 15–20 minutes, most of it for the EKS control plane.
+The `eks` apply takes 15–20 minutes, most of it for the EKS control plane. To preview first: `terragrunt run --all --working-dir ephemeral plan`.
 
-**Admin IP:** each of `eks/` and `devtools/` has a `locals.tf` that detects your current public IP. Only that IP can reach the EKS public endpoint and the GitLab and Jenkins listener rules. If you switch networks, run `terraform -chdir=eks apply` and `terraform -chdir=devtools apply` again.
+**Admin IP:** `eks/` and `devtools/` each have a `locals.tf` that detects your current public IP. Only that IP can reach the EKS public endpoint and the GitLab and Jenkins listener rules. If you switch networks, run the apply above again.
 
 **Cluster add-ons and apps** are not installed by Terraform, and mostly not by scripts either: they come from the **gitops** repo through Argo CD (Load Balancer Controller, ExternalDNS, monitoring, cert-manager, the CloudNativePG and MongoDB operators, Redis, MongoDB, Jenkins RBAC, the weather app). After apply, run `./bootstrap.sh`. It expects `gitops` to be cloned next to this repo, and installs only what git can't hold:
 1. Installs Argo CD
@@ -133,7 +147,7 @@ Argo CD installs **kube-prometheus-stack** (pinned chart version) into the `moni
 Configure `kubectl`:
 
 ```bash
-aws eks update-kubeconfig --name $(terraform -chdir=eks output -raw cluster_name) --region eu-north-1
+aws eks update-kubeconfig --name $(terraform -chdir=ephemeral/eks output -raw cluster_name) --region eu-north-1
 kubectl get nodes
 ```
 
@@ -145,15 +159,16 @@ aws ssm start-session --target <instance-id>
 
 ### Teardown
 
-Run `./teardown-stacks.sh`. Don't run a plain `terraform destroy`: the app ALB is created by the Load Balancer Controller and Karpenter's nodes by Karpenter, not Terraform, so they must be deleted first or the VPC destroy will hang.
+Run `./teardown-stacks.sh`. Don't run a plain `terragrunt run --all destroy`: the app ALB is created by the Load Balancer Controller and Karpenter's nodes by Karpenter, not Terraform, so they must be deleted first or the VPC destroy will hang.
 
 The script:
-1. Takes a final Postgres backup, deletes the Argo CD Applications (the controllers keep running), then the HTTPRoutes, the Gateway and the MongoDB resource while the LB Controller, ExternalDNS and the MongoDB operator are still alive, then the Karpenter NodePool (Karpenter removes its own nodes)
-2. Waits for the app ALB to be removed
-3. Cleans up any leftover Karpenter nodes and `k8s-*` ALBs, target groups and security groups
-4. Waits for ExternalDNS to remove the `stage` and `weather` records, and deletes any left over (A and TXT)
-5. Runs `terraform destroy` on `devtools`, `eks`, `network` (in that order) and exits with an error if one fails
-6. Checks that every state is empty, no `k8s-*` ALBs are left, and the data volumes are detached
+1. Takes a Vault Raft snapshot to S3 (and stops before deleting anything if that fails)
+2. Takes a final Postgres backup, deletes the Argo CD Applications (the controllers keep running), then the HTTPRoutes, the Gateway and the MongoDB resource while the LB Controller, ExternalDNS and the MongoDB operator are still alive, then the Karpenter NodePool (Karpenter removes its own nodes)
+3. Waits for the app ALB to be removed
+4. Cleans up any leftover Karpenter nodes and `k8s-*` ALBs, target groups and security groups
+5. Waits for ExternalDNS to remove the `stage` and `weather` records, and deletes any left over (A and TXT)
+6. Runs `terragrunt run --all destroy` in `ephemeral/` (devtools → eks → network) and exits with an error if it fails
+7. Checks that every unit's state is empty, no `k8s-*` ALBs are left, and the data volumes are detached
 
 ECR and the data volumes are in the persistent stack, so destroy doesn't touch them. On destroy, Terraform stops each instance before detaching its data volume, so the filesystem is unmounted cleanly.
 
@@ -179,13 +194,13 @@ The very first time a volume is used, the script formats it and copies in the da
    docker volume inspect jenkins_jenkins_home --format '{{ .Mountpoint }}'   # on Jenkins
    docker inspect gitlab --format '{{ range .Mounts }}{{ .Source }} {{ end }}' # on GitLab
    ```
-   If they differ, set `gitlab_data_path` / `jenkins_data_path` in `devtools/terraform.tfvars`.
+   If they differ, set `gitlab_data_path` / `jenkins_data_path` in `ephemeral/devtools/terraform.tfvars`.
 2. Make sure the AMIs have the latest data, since this copy is what gets seeded onto the volumes.
 3. Create the persistent stack. It adopts the existing ECR repository through an `import` block; nothing is recreated:
    ```bash
    cd persistent && terraform init && terraform apply
    ```
-4. Then `terraform init` and `terraform apply` in `network/`, `eks/` and `devtools/`, in that order.
+4. Then `terragrunt run --all --working-dir ephemeral apply`.
 
 After that, the daily cycle is unchanged.
 
@@ -201,22 +216,26 @@ VPC with one public and one private subnet per AZ, keyed by AZ name (`aws_subnet
 
 ### eks
 
-The cluster (the one registry module allowed on this project) with one spot node group in `data_az` (2–3 nodes; several instance types so more spot capacity pools are available). Add-ons: vpc-cni, kube-proxy, coredns, eks-pod-identity-agent, aws-ebs-csi-driver. Access entries:
-- the IAM principal running `terraform apply` gets cluster admin
+The cluster (the one registry module allowed on this project) with one spot node group in `data_az` (2–3 nodes; several instance types so more spot capacity pools are available). Add-ons: vpc-cni, kube-proxy, coredns, eks-pod-identity-agent, aws-ebs-csi-driver. The node role has a fixed name (`<cluster>-node`) so Karpenter's EC2NodeClass can use it. Access entries:
+- `admin_principal_arn` gets cluster admin (not whoever runs apply: `enable_cluster_creator_admin_permissions` is off)
 - the Jenkins controller role (`SSM_EKSInstanceRole`) gets Edit on the `jenkins` namespace
 
-`api_access` opens the API server (443) to other security groups (the Jenkins controller). The EBS CSI role comes from `pod-identity` with `create_association = false`: the add-on creates the association itself, so the driver has credentials from its first start.
+The Jenkins → API server (443) rule is created in `ephemeral/devtools`, which owns the Jenkins SG; the module's `api_access` input is unused. The EBS CSI role comes from `pod-identity` with `create_association = false`: the add-on creates the association itself, so the driver has credentials from its first start.
 
 ### pod-identity
 
-One IAM role for one ServiceAccount through EKS Pod Identity: trust policy, inline and/or managed policies, and the association. No static AWS keys anywhere. Called five times:
+One IAM role for one ServiceAccount through EKS Pod Identity: trust policy, inline and/or managed policies, and the association. No static AWS keys anywhere. Called from `ephemeral/eks/pod-identity.tf` (policies in `policies.tf`), plus once inside the eks module:
 
 | Call | ServiceAccount | Permissions |
 |---|---|---|
-| `build_pod_identity` | `jenkins/jenkins-agent` (`gitops/manifests/jenkins`) | push to the ECR repository |
+| `build_pod_identity` | `jenkins/jenkins-agent` (`gitops/manifests/jenkins`) | push to the ECR repository, sign with the cosign KMS key |
 | `lbc_pod_identity` | `kube-system/aws-load-balancer-controller` | the official LBC policy |
 | `pg_backup_pod_identity` | `postgres/weather-pg` (created by CNPG) | read/write the backup bucket |
 | `external_dns_pod_identity` | `external-dns/external-dns` (ExternalDNS chart) | change records in the hosted zone |
+| `terraform_plan_pod_identity` | `jenkins/jenkins-terraform` | `ReadOnlyAccess` (Terraform CI plans) |
+| `kyverno_pod_identity` | `kyverno/kyverno-admission-controller` | read image signatures from ECR |
+| `vault_pod_identity` | `vault/vault` | auto-unseal with the Vault KMS key |
+| `karpenter_pod_identity` | `karpenter/karpenter` | launch/terminate its nodes, pass the node role |
 | `eks` → `ebs_csi_pod_identity` | `kube-system/ebs-csi-controller-sa` | `AmazonEBSCSIDriverPolicy` |
 
 ### ec2-service

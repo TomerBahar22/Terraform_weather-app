@@ -67,9 +67,7 @@ module "eks" {
       type                          = "ingress"
       source_cluster_security_group = true
     }
-
   }
-
 
   eks_managed_node_groups = {
     default = {
@@ -84,14 +82,14 @@ module "eks" {
       instance_types = var.node_instance_types
       capacity_type  = "SPOT"
       disk_size      = 50
-      # fixed name for karpenter roles
-      iam_role_use_name_prefix = false                      # removed the random suffix 
-      iam_role_name            = "${var.cluster_name}-node" # set a fixed name
-
+      # Fixed role name (no random suffix): Karpenter's EC2NodeClass and its
+      # PassRole policy refer to it by name
+      iam_role_use_name_prefix = false
+      iam_role_name            = "${var.cluster_name}-node"
     }
   }
 
-  # Grants cluster-admin to whichever IAM principal runs terraform apply.
+  # Off: cluster-admin comes only from the access entry below, not from whoever ran apply
   enable_cluster_creator_admin_permissions = false
 
   access_entries = {
@@ -137,9 +135,8 @@ module "ebs_csi_pod_identity" {
 }
 
 
-# Private access to the API server (443) from outside the cluster, e.g. the
-# Jenkins controller. The rule lives here because this module owns the
-# cluster security group.
+# Optional extra API server (443) access. Unused today: ../ephemeral/devtools
+# adds the Jenkins rule itself, so eks doesn't depend on devtools.
 resource "aws_vpc_security_group_ingress_rule" "api_access" {
   for_each = var.api_access
 

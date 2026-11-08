@@ -1,6 +1,6 @@
 # Infra ALB for the admin tools on EC2 (GitLab, Jenkins). Only the admin IP
 # gets through (listener rule source_ip); everything else hits the 404 default.
-# The weather app does NOT use this ALB: its ALB comes from the Ingress.
+# The weather app does NOT use this ALB: its ALB comes from the Gateway (LB Controller).
 
 
 # Security group
@@ -206,7 +206,6 @@ resource "aws_lb_listener_rule" "jenkins" {
 # DNS
 
 # The zone is read, not managed -- destroy must never touch the domain itself.
-
 data "aws_route53_zone" "main" {
   name = var.domain_name
 }

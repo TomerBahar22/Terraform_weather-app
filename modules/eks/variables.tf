@@ -4,15 +4,18 @@ variable "project_name" {
 }
 
 variable "cluster_name" {
-  type = string
+  description = "EKS cluster name; also the node role name prefix and Karpenter's discovery tag"
+  type        = string
 }
 
 variable "kubernetes_version" {
-  type = string
+  description = "EKS control plane version"
+  type        = string
 }
 
 variable "vpc_id" {
-  type = string
+  description = "VPC of the cluster"
+  type        = string
 }
 
 variable "subnet_ids" {
@@ -26,11 +29,12 @@ variable "node_subnet_ids" {
 }
 
 variable "node_instance_types" {
-  type = list(string)
+  description = "Spot instance types for the node group"
+  type        = list(string)
 }
 
 variable "admin_ip" {
-  description = "Bare IPv4 address allowed to reach the public endpoint, no CIDR suffix"
+  description = "Only IP allowed to reach the public endpoint (bare IPv4, no /32)"
   type        = string
 
   validation {
@@ -45,12 +49,12 @@ variable "jenkins_principal_arn" {
 }
 
 variable "jenkins_namespace" {
-  description = "Namespace where Jenkins agent pods run"
+  description = "Namespace the Jenkins role may edit (where its agent pods run)"
   type        = string
 }
 
 variable "api_access" {
-  description = "Security groups allowed to reach the API server on 443: label => { security_group_id, description }"
+  description = "Extra SGs allowed to the API server on 443: label => { security_group_id, description }. Unused today: ../ephemeral/devtools adds the Jenkins rule itself"
   type = map(object({
     security_group_id = string
     description       = string
@@ -59,6 +63,6 @@ variable "api_access" {
 }
 
 variable "admin_principal_arn" {
-  description = "IAM principal granted EKS cluster admin"
+  description = "IAM user or role that gets cluster-admin"
   type        = string
 }

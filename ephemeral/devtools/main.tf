@@ -1,14 +1,14 @@
 # Daily stack 3/3: GitLab and Jenkins on EC2 (in the data volumes' AZ), their ALB and the WAF
 
 module "gitlab" {
-  source = "../modules/ec2-service"
+  source = "../../modules/ec2-service"
 
   name        = "${var.project_name}-gitlab"
   description = "Self-hosted GitLab"
   role        = "scm"
 
-  vpc_id                = local.network.vpc_id
-  subnet_id             = local.network.data_subnet_id
+  vpc_id                = var.vpc_id
+  subnet_id             = var.data_subnet_id
   private_ip            = "10.0.17.18" # Argo CD and Jenkins reach GitLab by this IP
   ami                   = var.gitlab_ami
   instance_type         = "t3.large"
@@ -31,7 +31,7 @@ module "gitlab" {
     }
     nodes = {
       port                     = 80
-      source_security_group_id = local.eks.node_security_group_id
+      source_security_group_id = var.node_security_group_id
       description              = "Agent pods cloning repositories"
     }
   }
@@ -39,15 +39,15 @@ module "gitlab" {
 }
 
 module "jenkins" {
-  source = "../modules/ec2-service"
+  source = "../../modules/ec2-service"
 
   name        = "${var.project_name}-jenkins"
   description = "Jenkins controller"
   role        = "ci"
 
-  vpc_id                = local.network.vpc_id
-  subnet_id             = local.network.data_subnet_id
-  private_ip            = "10.0.19.125"
+  vpc_id                = var.vpc_id
+  subnet_id             = var.data_subnet_id
+  private_ip            = "10.0.19.125" # GitLab webhooks and agent pods reach Jenkins by this IP
   ami                   = var.jenkins_ami
   instance_type         = "t3.medium"
   instance_profile_name = var.jenkins_instance_profile_name
@@ -71,38 +71,36 @@ module "jenkins" {
     }
     nodes_http = {
       port                     = 8080
-      source_security_group_id = local.eks.node_security_group_id
+      source_security_group_id = var.node_security_group_id
       description              = "Agent pods HTTP to controller"
     }
     nodes_jnlp = {
       port                     = 50000
-      source_security_group_id = local.eks.node_security_group_id
+      source_security_group_id = var.node_security_group_id
       description              = "Agent pods JNLP to controller"
     }
   }
   egress_description = "Plugin downloads and AWS API via NAT"
 }
 
-# ALB for gitlab and jenkins
+# Infra ALB: HTTPS for GitLab and Jenkins, admin IP only
 module "infra_alb" {
-  source = "../modules/infra-alb"
+  source = "../../modules/infra-alb"
 
   project_name        = var.project_name
-  vpc_id              = local.network.vpc_id
-  vpc_cidr            = local.network.vpc_cidr
-  public_subnet_ids   = local.network.public_subnet_ids
+  vpc_id              = var.vpc_id
+  vpc_cidr            = var.vpc_cidr
+  public_subnet_ids   = var.public_subnet_ids
   acm_certificate_arn = var.acm_certificate_arn
   domain_name         = var.domain_name
-  admin_ip            = local.my_ip
+  admin_ip            = local.my_ip # locals.tf
   gitlab_instance_id  = module.gitlab.instance_id
   jenkins_instance_id = module.jenkins.instance_id
 }
 
-
-
-# WAF protects the two ALBs
+# WAF: attached to the infra ALB here; bootstrap.sh puts the same ACL on the app ALB
 module "waf" {
-  source    = "../modules/waf"
+  source    = "../../modules/waf"
   name      = "${var.project_name}-waf"
   app_hosts = ["weather.${var.domain_name}", "stage.${var.domain_name}"]
   alb_arn   = module.infra_alb.alb_arn
@@ -111,7 +109,7 @@ module "waf" {
 # Jenkins controller -> EKS API server (private endpoint, 443). Lives here, not in
 # ../eks, so the eks stack doesn't depend on this one.
 resource "aws_vpc_security_group_ingress_rule" "jenkins_api" {
-  security_group_id            = local.eks.cluster_security_group_id
+  security_group_id            = var.cluster_security_group_id
   referenced_security_group_id = module.jenkins.security_group_id
   from_port                    = 443
   to_port                      = 443

@@ -1,22 +1,15 @@
-# Everything this stack reads from other stacks
+# Resources from the persistent stack (../../persistent), looked up by name.
+# Outputs of ../network come in as variables (terragrunt.hcl).
 
-# The VPC (../network)
-data "terraform_remote_state" "network" {
-  backend = "s3"
-  config = {
-    bucket = "tomer-terraform-eks-tfstate"
-    key    = "infra/network.tfstate"
-    region = "eu-north-1"
-  }
-}
-
-# From the persistent stack (../persistent), looked up by name
+# Account ID, for building ARNs
 data "aws_caller_identity" "current" {}
 
+# App images: the build pushes here, Kyverno reads signatures from here
 data "aws_ecr_repository" "app" {
   name = var.ecr_repository_name
 }
 
+# CloudNativePG backups
 data "aws_s3_bucket" "pg_backups" {
   bucket = "${var.project_name}-pg-backups-${data.aws_caller_identity.current.account_id}"
 }
@@ -36,6 +29,3 @@ data "aws_kms_alias" "vault_unseal" {
   name = "alias/${var.project_name}-vault-unseal"
 }
 
-locals {
-  network = data.terraform_remote_state.network.outputs
-}

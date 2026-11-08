@@ -8,3 +8,6 @@ crash.log
 bootstrap.sh
 teardown.sh
 teardown-stacks.sh
+backend.tf
+provider.tf
+.terragrunt-cache/
