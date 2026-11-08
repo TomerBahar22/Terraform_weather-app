@@ -77,16 +77,6 @@ data "aws_iam_policy_document" "external_dns" {
   }
 }
 
-# LBC: resolve the WAF by name (wafv2-acl-name annotation).
-data "aws_iam_policy_document" "lbc_waf_lookup" {
-  statement {
-    sid       = "ListWebACLs"
-    effect    = "Allow"
-    actions   = ["wafv2:ListWebACLs"]
-    resources = ["*"] # List* calls can't be scoped to one ACL
-  }
-}
-
 # Jenkins agent pods: sign images with the cosign KMS key 
 data "aws_iam_policy_document" "cosign_sign" {
   statement {

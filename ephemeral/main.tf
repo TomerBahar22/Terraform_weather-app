@@ -163,9 +163,6 @@ module "lbc_pod_identity" { # pod identity for the AWS Load Balancer Controller 
   managed_policy_arns = {
     lbc = aws_iam_policy.lbc.arn
   }
-  inline_policies = {
-    "waf-lookup" = data.aws_iam_policy_document.lbc_waf_lookup.json
-  }
 }
 
 # CNPG creates a ServiceAccount named after the Cluster. Its pods start long
@@ -182,7 +179,7 @@ module "pg_backup_pod_identity" {
   }
 }
 
-# ExternalDNS (gitops/apps/external-dns.yaml) creates the Ingress hosts' records
+# ExternalDNS (gitops/apps/external-dns.yaml) creates the HTTPRoute hosts' records
 module "external_dns_pod_identity" {
   source = "../modules/pod-identity"
 

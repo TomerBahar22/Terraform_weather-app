@@ -40,3 +40,8 @@ output "domain_name" {
   description = "Read by bootstrap.sh / teardown.sh"
   value       = var.domain_name
 }
+
+output "waf_web_acl_arn" {
+  description = "Read by bootstrap.sh: set on the app Gateway (changes on every apply)"
+  value       = module.waf.web_acl_arn
+}

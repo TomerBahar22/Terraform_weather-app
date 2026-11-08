@@ -115,8 +115,8 @@ The first apply takes 15–20 minutes, most of it for the EKS control plane.
 Argo CD installs **kube-prometheus-stack** (pinned chart version) into the `monitoring` namespace (`gitops/apps/monitoring.yaml`, values in `gitops/values/monitoring.yaml`):
 
 - Prometheus (1 day retention, in-pod storage, so it starts empty every day), Grafana, node-exporter, kube-state-metrics. Alertmanager and the default alert rules are off.
-- Prometheus scrapes every `ServiceMonitor` in the cluster. The weather chart ships one per environment, scraping the app's metrics port (9200, not routed by the Ingress).
-- Grafana: **no Ingress**, reached through a port-forward on `http://localhost:3000`. User `admin`; the password is generated once per cluster by `bootstrap.sh`:
+- Prometheus scrapes every `ServiceMonitor` in the cluster. The weather chart ships one per environment, scraping the app's metrics port (9200, not routed by the HTTPRoute).
+- Grafana: **not exposed**, reached through a port-forward on `http://localhost:3000`. User `admin`; the password is generated once per cluster by `bootstrap.sh`:
   ```bash
   kubectl -n monitoring port-forward svc/grafana 3000:80
   kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d; echo
@@ -141,7 +141,7 @@ aws ssm start-session --target <instance-id>
 Run `./teardown.sh`. Don't run a plain `terraform -chdir=ephemeral destroy`: the app ALB is created by the Load Balancer Controller, not Terraform, so it must be deleted first or the VPC destroy will hang.
 
 The script:
-1. Takes a final Postgres backup, deletes the Argo CD Applications (the controllers keep running), then the Ingresses and the MongoDB resource while the LB Controller, ExternalDNS and the MongoDB operator are still alive
+1. Takes a final Postgres backup, deletes the Argo CD Applications (the controllers keep running), then the HTTPRoutes, the Gateway and the MongoDB resource while the LB Controller, ExternalDNS and the MongoDB operator are still alive
 2. Waits for the app ALB to be removed
 3. Cleans up any leftover `k8s-*` ALBs, target groups and security groups
 4. Waits for ExternalDNS to remove the `stage` and `weather` records, and deletes any left over (A and TXT)
@@ -222,7 +222,7 @@ A service on its own EC2 instance: security group (`ingress_rules` map, one rule
 
 The infra ALB for `gitlab.<domain>` and `jenkins.<domain>`, with its own security group. HTTP redirects to HTTPS. Each host has a listener rule that requires both the host header and the admin source IP. Everything else gets the default fixed 404. Route 53 alias records for both hosts are created here. The hosted zone itself is only read, never managed.
 
-The weather app does **not** use this ALB. Its ALB is created by the Load Balancer Controller from the Ingress in `gitops/charts/weather` (shared group `weather-app`), with `target-type: ip` straight to the pods.
+The weather app does **not** use this ALB. Its ALB is created by the Load Balancer Controller from the shared Gateway in `gitops/manifests/gateway`; each env adds an HTTPRoute from `gitops/charts/weather`, with `target-type: ip` straight to the pods. The WAF gets a new ARN every day, so `bootstrap.sh` sets it on the Gateway's LoadBalancerConfiguration (output `waf_web_acl_arn`).
 
 GitLab and Jenkins run **outside** the cluster on EC2, so they don't depend on the cluster they build and deploy to.
 
