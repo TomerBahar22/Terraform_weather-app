@@ -4,6 +4,8 @@ include "root" {
 
 dependency "network" {
   config_path = "../network"
+
+  # Placeholder outputs, used only while network has no state yet, so init, validate and plan still work
   mock_outputs = {
     vpc_id            = "vpc-00000000"
     vpc_cidr          = "10.0.0.0/16"
@@ -15,6 +17,8 @@ dependency "network" {
 
 dependency "eks" {
   config_path = "../eks"
+
+  # Same idea: placeholders while eks has no state yet
   mock_outputs = {
     node_security_group_id    = "sg-00000000"
     cluster_security_group_id = "sg-11111111"
