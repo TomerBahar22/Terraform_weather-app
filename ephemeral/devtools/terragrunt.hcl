@@ -18,7 +18,7 @@ dependency "network" {
 dependency "eks" {
   config_path = "../eks"
 
-  # Same idea: placeholders while eks has no state yet
+  # placeholders while eks has no state yet
   mock_outputs = {
     node_security_group_id    = "sg-00000000"
     cluster_security_group_id = "sg-11111111"

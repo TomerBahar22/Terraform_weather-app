@@ -1,4 +1,4 @@
-# Daily stack 1/3: the VPC. Applied first, destroyed last.
+# Daily stack 1/3: the VPC.
 module "network" {
   source = "../../modules/network"
 
