@@ -4,8 +4,8 @@ The AWS infrastructure for the weather app: an EKS cluster, self-hosted GitLab a
 
 | Repo | Contents |
 |---|---|
-| **weather_app** | the app, its Dockerfile and the Jenkins pipeline |
-| **argo_cd_weather** | Helm chart and Argo CD applications |
+| [**weather-app**](https://github.com/TomerBahar22/weather-app) | the app, its Dockerfile and the Jenkins pipeline |
+| [**weather-gitops**](https://github.com/TomerBahar22/weather-gitops) | Helm chart and Argo CD applications |
 | **Terraform_weather-app** (this one) | AWS infrastructure |
 
 ## Architecture
@@ -65,7 +65,7 @@ cd persistent && terraform init && terraform apply && cd ..
 terragrunt run --all --working-dir ephemeral apply
 ```
 
-After the apply, a bootstrap script installs Argo CD, which deploys the rest from **argo_cd_weather**. The bootstrap and teardown scripts are kept local and are not in this repo.
+After the apply, a bootstrap script installs Argo CD, which deploys the rest from **weather-gitops**. The bootstrap and teardown scripts are kept local and are not in this repo.
 
 ## Tear down
 
